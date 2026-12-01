@@ -1,0 +1,23 @@
+const catalog=[
+ ['plum','بدلة عنابية','Costume bordeaux','suits','DbeLZk7I786-01.jpg'],
+ ['green','لباس مغربي أخضر','Tenue marocaine verte','traditional','DfXrGSqNowr-01.jpg'],
+ ['blue','بدلة زرقاء','Costume bleu','suits','DV6gFzQCM7N-01.jpg'],
+ ['shoes','حذاء جلد','Chaussures en cuir','shoes','DgSNQadCJCv-01.jpg'],
+ ['grey-suit','بدلة رمادية','Costume gris','suits','Degsi9zIOou-01.jpg'],
+ ['beige-suit','بدلة بيج','Costume beige','suits','DegtivzIICL-01.jpg'],
+ ['light-suit','بدلة رمادية فاتحة','Costume gris clair','suits','Del_3knoy4A-01.jpg'],
+ ['camel-jacket','سترة بلون جملي','Veste couleur camel','suits','Del_8GboEDj-01.jpg'],
+ ['navy-jacket','سترة كحلية','Veste bleu marine','suits','DelzSmRo4ca-01.jpg'],
+ ['blue-jacket','سترة زرقاء','Veste bleue','suits','DemAGRbIOj1-01.jpg'],
+ ['brown-jacket','سترة بنية','Veste marron','suits','Df1yiHUI_UK-01.jpg'],
+ ['black-traditional','لباس مغربي أسود','Tenue marocaine noire','traditional','DfBoubxoaN--01.jpg'],
+ ['navy-suit','بدلة كحلية','Costume bleu marine','suits','DfCHkMOo1Sd-01.jpg'],
+ ['light-traditional','لباس مغربي فاتح','Tenue marocaine claire','traditional','DfXq-YeNjGE-01.jpg'],
+ ['cream-traditional','لباس مغربي كريمي','Tenue marocaine écrue','traditional','DfXrDLit_fV-01.jpg'],
+ ['white-traditional','لباس مغربي أبيض','Tenue marocaine blanche','traditional','DfXrIp6NzsJ-01.jpg'],
+ ['dark-suit','بدلة داكنة','Costume foncé','suits','DfXrTSFtNag-01.jpg'],
+ ['blue-grey-suit','بدلة رمادية مزرقة','Costume gris bleuté','suits','DV604DRiJ1r-01.jpg'],
+ ['charcoal-suit','بدلة رمادية داكنة','Costume gris anthracite','suits','DV61IJHCDoD-01.jpg'],
+ ['tan-suit','بدلة بنية','Costume marron','suits','DV61n47iDfJ-01.jpg'],
+ ['navy-formal','بدلة رسمية كحلية','Costume habillé bleu marine','suits','DV6eYkxiNKV-01.jpg']
+].map(([photo,name,fr,category,file])=>({photo,name,fr,category,file}));
