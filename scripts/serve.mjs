@@ -46,7 +46,7 @@ const staticSecurity = {
 };
 const hostHeaders = JSON.parse(readFileSync('vercel.json','utf8')).headers;
 const htmlSecurity = admin => Object.fromEntries([
-  ...hostHeaders.find(entry => entry.source === '/:path*').headers,
+  ...hostHeaders.find(entry => entry.source === '/(.*)').headers,
   ...hostHeaders.find(entry => admin ? entry.source === '/admin' : entry.source.startsWith('/((?!')).headers
 ].map(({ key, value }) => [key, value]));
 async function handle(request) {
