@@ -1,10 +1,12 @@
 import { ApiError, createApi, isMediaPath } from './api.mjs';
 import { hostedServices } from './supabase.mjs';
+import { sendRecoveryEmail } from './recovery-mail.mjs';
 
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     try {
+      if (pathname === '/api/auth/send-email') return await sendRecoveryEmail(request, env);
       if (pathname.startsWith('/api/')) {
         const { repo, auth, verifyOrder } = hostedServices(env);
         return await createApi(repo, auth, verifyOrder)(request);

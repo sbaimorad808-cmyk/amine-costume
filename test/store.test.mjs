@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +10,7 @@ import { createApi } from '../server/api.mjs';
 import { localServices } from '../server/local.mjs';
 import { hostedServices } from '../server/supabase.mjs';
 import { readWebp } from '../server/webp.mjs';
+import worker from '../server/worker.mjs';
 
 const admin = 'admin@example.test';
 const originalPassword = 'sample-local-password';
@@ -21,6 +23,38 @@ const requestId = () => crypto.randomUUID();
 function cookies(response, name) {
   return response.headers.getSetCookie().find(value => value.startsWith(name + '='))?.split(';')[0] ?? '';
 }
+
+test('hosted recovery mail relays only a signed code for the configured administrator', async t => {
+  const key = Buffer.alloc(32, 7);
+  const relaySecret = 'a'.repeat(64);
+  const requestTime = Math.floor(Date.now() / 1000);
+  const env = {
+    ADMIN_EMAIL: admin,
+    ADMIN_USER_ID: 'test-admin',
+    AUTH_EMAIL_HOOK_SECRET: 'v1,whsec_' + key.toString('base64'),
+    AUTH_MAIL_RELAY_SECRET: relaySecret,
+    AUTH_MAIL_RELAY_URL: 'https://script.google.com/macros/s/example/exec'
+  };
+  const mock = t.mock.method(globalThis, 'fetch', async (url, request) => {
+    assert.equal(url, env.AUTH_MAIL_RELAY_URL);
+    assert.deepEqual(JSON.parse(request.body), { secret: relaySecret, id: 'msg_test', code: '012345' });
+    return Response.json({ ok: true });
+  });
+  function send(email, { timestamp = requestTime, valid = true } = {}) {
+    const body = JSON.stringify({ user: { id: env.ADMIN_USER_ID, email },
+      email_data: { email_action_type: 'recovery', token: '012345' } });
+    const mac = createHmac('sha256', valid ? key : Buffer.alloc(32)).update(`msg_test.${timestamp}.${body}`);
+    const headers = { 'webhook-id': 'msg_test', 'webhook-timestamp': String(timestamp),
+      'webhook-signature': 'v1,' + mac.digest('base64') };
+    return worker.fetch(new Request(origin + '/api/auth/send-email', { method: 'POST', headers, body }), env);
+  }
+  assert.equal((await send(admin, { valid: false })).status, 403);
+  assert.equal((await send(admin, { timestamp: requestTime - 301 })).status, 403);
+  assert.equal((await send('other@example.test')).status, 400);
+  assert.equal(mock.mock.callCount(), 0);
+  assert.equal((await send(admin)).status, 200);
+  assert.equal(mock.mock.callCount(), 1);
+});
 
 test('hosted code recovery requests and verifies a numeric Supabase token', async t => {
   const calls = [];

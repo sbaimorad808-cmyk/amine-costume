@@ -19,6 +19,8 @@ Wait for explicit permission before any cloud setup, push, deployment, upload or
 
 Hosted password recovery defaults to the Supabase recovery link. Set `AUTH_RECOVERY_METHOD=code` in the hosting environment and redeploy once custom SMTP is configured and the Supabase recovery email displays the six-digit token from the template above.
 
+For the single-admin setup without a sending domain, deploy `scripts/apps-script-recovery.gs` as a Google Apps Script web app that executes as its owner. Set the script property `RECOVERY_RECIPIENT` to the admin inbox and `RECOVERY_RELAY_SECRET` to a randomly generated 32-byte hex key. Authorize MailApp, then set `AUTH_MAIL_RELAY_URL` to the deployment's HTTPS execution URL and `AUTH_MAIL_RELAY_SECRET` to the same hex key in the hosting environment. Save the Supabase HTTP Send Email hook's signing secret as `AUTH_EMAIL_HOOK_SECRET`. Point the hook at `/api/auth/send-email` and enable it together with `AUTH_RECOVERY_METHOD=code` after testing delivery. The hook only handles password recovery for the configured administrator. Disable the hook and unset code mode together to restore link recovery.
+
 The public store shows published products and an order confirmation with a reference and optional WhatsApp follow-up. Customers send WhatsApp messages themselves. Order item names and quantities are recorded when an order is accepted, so later catalog changes preserve the order history. Uploaded photos are processed in the browser and limited on both the API and storage sides. Unused uploaded files older than 24 hours are cleaned on admin sign-in and successful catalog or settings changes. Bundled seed assets are managed with the static build.
 
 ## Vercel deployment
