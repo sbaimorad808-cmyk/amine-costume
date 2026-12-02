@@ -136,7 +136,11 @@ $('#forgot').addEventListener('click', () => {
   showAuth('#send-code');
 });
 async function sendRecovery() {
-  await request('/auth/recovery', { method: 'POST', data: { email: recoveryEmail } });
+  const result = await request('/auth/recovery', { method: 'POST', data: { email: recoveryEmail } });
+  if (result.delivery === 'link') {
+    showAuth('#send-code', 'إلا كان الإيميل مرتبط بالحساب، غادي يوصلك رابط صالح 10 دقايق. فتحو فنفس المتصفح باش تبدّل كلمة السر.');
+    return;
+  }
   $('#verify-code').reset();
   showAuth('#verify-code', 'إلا كان هاد الإيميل مرتبط بالحساب، غادي يوصلك كود صالح لمدة 10 دقايق.');
 }
@@ -457,5 +461,18 @@ $('#refresh-orders').addEventListener('click', () => loadOrders());
 $('#previous-orders').addEventListener('click', () => { orderPage--; loadOrders(); });
 $('#next-orders').addEventListener('click', () => { orderPage++; loadOrders(); });
 
-try { await openDashboard(); }
-catch (error) { showAuth('#login', error.code === 'unauthorized' ? '' : error.message); }
+const callback = new URL(location.href);
+const recoveryCode = callback.searchParams.get('code');
+const recoveryError = callback.searchParams.has('error') || new URLSearchParams(location.hash.slice(1)).has('error');
+if (recoveryCode || recoveryError) {
+  history.replaceState(null, '', location.pathname);
+  try {
+    if (!recoveryCode) throw new Error('رابط الاسترجاع سالا الوقت ديالو. اطلب رسالة جديدة.');
+    const { email } = await request('/auth/recovery-link', { method:'POST', data:{code:recoveryCode} });
+    recoveryEmail = email;
+    showAuth('#change-password');
+  } catch (error) { showAuth('#send-code', error.message); }
+} else {
+  try { await openDashboard(); }
+  catch (error) { showAuth('#login', error.code === 'unauthorized' ? '' : error.message); }
+}

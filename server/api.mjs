@@ -184,8 +184,17 @@ export function createApi(repo, auth, verifyOrder) {
       }
       if (path === '/api/auth/recovery' && method === 'POST') {
         const data = await body(request);
-        await auth.sendRecovery(trim(data.email, 254).toLowerCase());
-        return payload({ ok: true });
+        const verifier = await auth.sendRecovery(trim(data.email, 254).toLowerCase(), url.origin);
+        const response = payload({ ok: true, delivery: auth.recoveryLink ? 'link' : 'code' });
+        return verifier ? setCookie(response, request, 'amine_verifier', verifier, 600) : response;
+      }
+      if (path === '/api/auth/recovery-link' && method === 'POST') {
+        const data = await body(request);
+        if (!auth.verifyLink || typeof data.code !== 'string' || !requestId.test(data.code)) reject(400, 'invalid_code');
+        const recovery = await auth.verifyLink(data.code, cookie(request, 'amine_verifier'));
+        const response = setCookie(payload({ ok: true, email: recovery.email }), request, 'amine_recovery', recovery.token, 600);
+        setCookie(response, request, 'amine_session', '', 0);
+        return setCookie(response, request, 'amine_verifier', '', 0);
       }
       if (path === '/api/auth/verify' && method === 'POST') {
         const data = await body(request);

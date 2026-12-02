@@ -31,7 +31,16 @@ export function hostedServices(env) {
   const isAdmin = user => user?.id === env.ADMIN_USER_ID && user.email?.toLowerCase() === email;
   const rateLimited = response => { if (response.status === 429) throw new ApiError(429, 'rate_limit'); };
   const available = response => { if (response.status >= 500) throw new ApiError(503, 'service_unavailable'); };
+  async function recoveryGrant(response, result) {
+    rateLimited(response);
+    available(response);
+    if (!response.ok || !isAdmin(result?.user)) throw new ApiError(400, 'invalid_code');
+    const token = crypto.randomUUID();
+    await rpc('store_recovery_issue', { grant_id: token, access: result.access_token });
+    return { token, email };
+  }
   const auth = {
+    recoveryLink: true,
     async login(input, password) {
       if (input !== email) throw new ApiError(401, 'invalid_login');
       const { response, result } = await authRequest('token?grant_type=password', 'POST', { email, password });
@@ -49,21 +58,31 @@ export function hostedServices(env) {
     async logout(token) {
       if (token) await authRequest('logout?scope=local', 'POST', undefined, token);
     },
-    async sendRecovery(input) {
-      if (input !== email) return;
-      const { response } = await authRequest('recover', 'POST', { email });
+    async sendRecovery(input, origin) {
+      const random = crypto.getRandomValues(new Uint8Array(32));
+      const base64url = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+      const verifier = base64url(random);
+      if (input !== email) return verifier;
+      const redirect = new URL('/admin', origin);
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+      const { response } = await authRequest('recover?redirect_to=' + encodeURIComponent(redirect.href), 'POST', {
+        email, code_challenge: base64url(new Uint8Array(digest)), code_challenge_method: 's256'
+      });
       rateLimited(response);
       if (!response.ok) throw new ApiError(503, 'service_unavailable');
+      return verifier;
     },
     async verify(input, code) {
       if (input !== email) throw new ApiError(400, 'invalid_code');
       const { response, result } = await authRequest('verify', 'POST', { email, token: code, type: 'recovery' });
-      rateLimited(response);
-      available(response);
-      if (!response.ok || !isAdmin(result?.user)) throw new ApiError(400, 'invalid_code');
-      const token = crypto.randomUUID();
-      await rpc('store_recovery_issue', { grant_id: token, access: result.access_token });
-      return { token };
+      return recoveryGrant(response, result);
+    },
+    async verifyLink(code, verifier) {
+      if (!/^[\w-]{43}$/.test(verifier)) throw new ApiError(400, 'invalid_code');
+      const { response, result } = await authRequest('token?grant_type=pkce', 'POST', {
+        auth_code: code, code_verifier: verifier
+      });
+      return recoveryGrant(response, result);
     },
     async changePassword(token, password) {
       if (!/^[a-f0-9-]{36}$/.test(token)) throw new ApiError(401, 'invalid_code');
