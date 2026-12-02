@@ -185,6 +185,14 @@ try {
     await customer.goBack();
     await firstCatalogCard.waitFor();
   }
+  const cardBody = firstCatalogCard.locator('.card-body');
+  await cardBody.scrollIntoViewIfNeeded();
+  const bodyBounds = await cardBody.boundingBox();
+  await customer.mouse.click(bodyBounds.x + 3, bodyBounds.y + 24);
+  await customer.waitForURL(productUrl);
+  await customer.locator('.product-main-image').waitFor();
+  await customer.goBack();
+  await firstCatalogCard.waitFor();
   const catalogUrl = customer.url();
   await firstCatalogCard.locator('.add-cart').click();
   await customer.locator('.cart-dialog').waitFor();
