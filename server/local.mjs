@@ -111,6 +111,12 @@ export function localServices({ directory, products, email, password, deliverMai
       return { visitors, pageviews, sources: Object.fromEntries(sources.map(row => [row.source, row.total])),
         connections: Object.fromEntries(connections.map(row => [row.connection, row.total])) };
     },
+    resetAnalytics(actor) {
+      transaction(db, () => {
+        const deleted = db.prepare('DELETE FROM pageviews').run().changes;
+        if (deleted) repo.audit({ actor, action: 'analytics_reset' });
+      });
+    },
     readState() {
       const row = db.prepare('SELECT version, data FROM state WHERE id = 1').get();
       return { version: row.version, state: JSON.parse(row.data) };

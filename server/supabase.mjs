@@ -142,6 +142,7 @@ export function hostedServices(env) {
     trackView: ({ id, visitorKey, source, connection }) =>
       rpc('store_track_view', { view_id: id, visitor_key: visitorKey, source_key: source, connection_key: connection }),
     analytics: days => rpc('store_analytics', { day_count: days }),
+    resetAnalytics: actor => rpc('store_reset_analytics', { actor_name: actor }),
     writeState: (version, state, audit) => rpc(audit ? 'store_write_audited' : 'store_write', {
       expected_version: version, new_data: state,
       ...(audit && { actor_name: audit.actor, action_name: audit.action, target_id: audit.target })

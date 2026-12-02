@@ -257,6 +257,10 @@ export function createApi(repo, auth, verifyOrder) {
         if (![1, 7, 30].includes(days)) reject(400, 'invalid_request');
         return payload(await repo.analytics(days));
       }
+      if (path === '/api/admin/analytics' && method === 'DELETE') {
+        await repo.resetAnalytics(user.email);
+        return payload({ ok: true });
+      }
       if (path === '/api/admin/state' && method === 'GET') {
         const { state } = await repo.readState();
         return payload({ email: user.email, products: state.products, settings: state.settings });

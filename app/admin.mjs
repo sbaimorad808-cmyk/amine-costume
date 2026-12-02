@@ -64,6 +64,7 @@ async function request(path, options = {}) {
     if (response.status === 401 && path.startsWith('/admin/') && state) {
       state = null;
       if ($('#editor').open) $('#editor').close();
+      if ($('#analytics-reset').open) $('#analytics-reset').close();
       showAuth('#login', errors.unauthorized);
     }
     const retry = Number(response.headers.get('Retry-After'));
@@ -122,6 +123,7 @@ function selectPanel(name) {
   if (name === 'audit') loadAudit();
 }
 const auditLabels = {
+  analytics_reset:'تمسحات إحصائيات الزيارات',
   login_success:'دخول ناجح', login_failure:'محاولة دخول فاشلة', password_change:'تبدّلات كلمة السر',
   product_create:'تزاد منتج', product_update:'تعدّل منتج', product_delete:'تحيّد منتج',
   settings_update:'تبدّلات إعدادات المتجر', order_update:'تبدّلات حالة طلب'
@@ -223,6 +225,28 @@ async function loadAnalytics() {
   }
 }
 $('#analytics-range').addEventListener('change', loadAnalytics);
+const analyticsReset = $('#analytics-reset');
+const cancelAnalyticsReset = $('#cancel-analytics-reset');
+$('#open-analytics-reset').addEventListener('click', () => {
+  message('#analytics-reset-feedback');
+  message('#analytics-reset-error');
+  analyticsReset.showModal();
+});
+cancelAnalyticsReset.addEventListener('click', () => analyticsReset.close());
+analyticsReset.addEventListener('cancel', event => {
+  if (cancelAnalyticsReset.disabled) event.preventDefault();
+});
+bindForm('#analytics-reset-form', '#analytics-reset-error', async () => {
+  cancelAnalyticsReset.disabled = true;
+  try {
+    await request('/admin/analytics', { method:'DELETE' });
+    analyticsReset.close();
+    message('#analytics-reset-feedback', 'تمسحات إحصائيات الزيارات.');
+    await loadAnalytics();
+  } finally {
+    cancelAnalyticsReset.disabled = false;
+  }
+});
 async function openDashboard() {
   state = await request('/admin/state');
   $('#auth').hidden = true;

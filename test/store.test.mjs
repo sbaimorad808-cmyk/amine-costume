@@ -228,17 +228,19 @@ test('hosted SQL migration, private roles, atomic order snapshots and one-time g
       CREATE SCHEMA auth; CREATE TABLE auth.users (id uuid primary key, email text, encrypted_password text);
       CREATE SCHEMA storage; CREATE TABLE storage.buckets (id text primary key, name text, public bool,
         file_size_limit integer, allowed_mime_types text[]);`);
-    for (const file of ['202612010001_store.sql','202612010002_seed.sql','202612010003_categories.sql','202612020004_analytics.sql','202612020005_security.sql']) {
+    for (const file of ['202612010001_store.sql','202612010002_seed.sql','202612010003_categories.sql','202612020004_analytics.sql','202612020005_security.sql','20261202142400_analytics_reset.sql']) {
       await db.exec(await readFile('supabase/migrations/' + file, 'utf8'));
     }
     await db.exec('SET ROLE anon');
     await assert.rejects(db.query('SELECT public.store_read()'), /permission denied/);
     await assert.rejects(db.query('SELECT * FROM private.store_orders'), /permission denied/);
     await assert.rejects(db.query('SELECT public.store_analytics(7)'), /permission denied/);
+    await assert.rejects(db.query("SELECT public.store_reset_analytics('test')"), /permission denied/);
     await assert.rejects(db.query('SELECT public.store_audit_recent()'), /permission denied/);
     await assert.rejects(db.query("SELECT public.store_take_limit('example',5,600)"), /permission denied/);
     await assert.rejects(db.query("SELECT public.store_track_view(gen_random_uuid(),repeat('a',64),'direct','unknown')"), /permission denied/);
     await db.exec('SET ROLE authenticated');
+    await assert.rejects(db.query("SELECT public.store_reset_analytics('test')"), /permission denied/);
     await assert.rejects(db.query('SELECT public.store_order_list(null,\'\',0)'), /permission denied/);
     await db.exec('SET ROLE service_role');
     const firstView = requestId();
@@ -249,6 +251,14 @@ test('hosted SQL migration, private roles, atomic order snapshots and one-time g
     const analytics = (await db.query('SELECT public.store_analytics(7) AS value')).rows[0].value;
     assert.deepEqual(analytics, { visitors:2, pageviews:3, sources:{ instagram:2, facebook:1 },
       connections:{ wifi:2, unknown:1 } });
+    await db.query('SELECT public.store_reset_analytics($1)', ['admin@example.test']);
+    await db.query('SELECT public.store_reset_analytics($1)', ['admin@example.test']);
+    const reset = (await db.query('SELECT public.store_analytics(30) AS value')).rows[0].value;
+    assert.deepEqual(reset, { visitors:0, pageviews:0, sources:{}, connections:{} });
+    const resetAudit = (await db.query('SELECT public.store_audit_recent() AS value')).rows[0].value;
+    assert.equal(resetAudit.filter(entry => entry.action === 'analytics_reset').length,1);
+    await db.query('SELECT public.store_track_view($1,$2,$3,$4)', [requestId(), 'c'.repeat(64), 'direct', 'unknown']);
+    assert.equal((await db.query('SELECT public.store_analytics(1) AS value')).rows[0].value.pageviews,1);
     const { rows:[{ value }] } = await db.query('SELECT public.store_read() AS value');
     assert.equal(value.state.products.length, 21);
     assert.equal(value.state.products.filter(item => item.category === 'jackets').length, 4);

@@ -151,6 +151,10 @@
           <label><input type="radio" name="analytics-days" value="30"><span>30 يوم</span></label>
         </fieldset>
       </div>
+      <div class="analytics-actions">
+        <button id="open-analytics-reset" type="button" class="danger">مسح الإحصائيات</button>
+        <p id="analytics-reset-feedback" class="status" role="status"></p>
+      </div>
       <p id="analytics-status" class="status" role="status"></p>
       <div id="analytics-results" hidden>
         <dl class="analytics-totals">
@@ -203,6 +207,17 @@
     </section>
   </section>
 </main>
+<dialog id="analytics-reset" aria-labelledby="analytics-reset-title" aria-describedby="analytics-reset-description">
+  <form id="analytics-reset-form">
+    <h2 id="analytics-reset-title">تمسح إحصائيات الزيارات؟</h2>
+    <p id="analytics-reset-description">غادي يتمسح سجل الزيارات ديال جميع الفترات نهائياً، ويبدأ العدّ من جديد مع الزيارات المقبلة.</p>
+    <p id="analytics-reset-error" class="status" role="alert"></p>
+    <div class="analytics-reset-buttons">
+      <button id="cancel-analytics-reset" type="button" autofocus>إلغاء</button>
+      <button type="submit" class="primary analytics-reset-confirm">مسح نهائي</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="editor" aria-labelledby="editor-title">
   <form id="product-form">
     <div class="section-heading"><h2 id="editor-title">أضف منتج</h2><button type="button" id="close-editor" aria-label="سدّ">×</button></div>
