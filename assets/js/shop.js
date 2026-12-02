@@ -109,6 +109,14 @@ filters.addEventListener('click', event => {
   render();
   if (!preview && location.protocol !== 'file:') history.replaceState(null, '', location.pathname + catalogParams());
 });
+document.addEventListener('click', event => {
+  if (more.open && !more.contains(event.target)) more.open = false;
+});
+more.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !more.open) return;
+  more.open = false;
+  summary.focus({ preventScroll: true });
+});
 search.addEventListener('input', () => {
   render();
   if (!preview && location.protocol !== 'file:') history.replaceState(null, '', location.pathname + catalogParams());
