@@ -4,3 +4,6 @@ dist/
 .env*
 !.env.example
 .dev.vars*
+.vercel/
+*.pem
+*.key

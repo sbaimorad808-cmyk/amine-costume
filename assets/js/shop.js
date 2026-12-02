@@ -61,7 +61,7 @@ function render(){
  for(const product of preview ? matches.slice(0,4) : matches){
   const french = document.documentElement.lang === 'fr';
   const name = french ? product.fr : product.name;
-  const url = 'product.html?id=' + product.photo;
+  const url = 'product.html?id=' + encodeURIComponent(product.photo);
   const card = document.createElement('article');
   card.className = 'card product-card';
   card.innerHTML = `

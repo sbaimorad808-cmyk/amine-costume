@@ -36,7 +36,7 @@ const api = createApi(repo, auth, verifyOrder);
 const port = Number(process.env.PORT || 4180);
 const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
   '.css':'text/css; charset=utf-8', '.jpg':'image/jpeg', '.png':'image/png',
-  '.webp':'image/webp', '.wasm':'application/wasm' };
+  '.webp':'image/webp', '.wasm':'application/wasm', '.txt':'text/plain; charset=utf-8' };
 if (staticRoot !== resolve(project, 'dist')) throw new Error('Invalid static directory');
 const staticSecurity = {
   'X-Content-Type-Options': 'nosniff',
@@ -44,6 +44,11 @@ const staticSecurity = {
   'X-Frame-Options': 'DENY',
   'Cache-Control': 'no-store'
 };
+const hostHeaders = JSON.parse(readFileSync('vercel.json','utf8')).headers;
+const htmlSecurity = admin => Object.fromEntries([
+  ...hostHeaders.find(entry => entry.source === '/:path*').headers,
+  ...hostHeaders.find(entry => admin ? entry.source === '/admin' : entry.source.startsWith('/((?!')).headers
+].map(({ key, value }) => [key, value]));
 async function handle(request) {
   const { pathname } = new URL(request.url);
   if (pathname.startsWith('/api/')) return api(request);
@@ -69,7 +74,8 @@ async function handle(request) {
       status: 404, headers: { ...staticSecurity, 'Content-Type': mime['.html'] }
     });
   }
-  return new Response(readFileSync(file), { headers: { ...staticSecurity, 'Content-Type': contentType } });
+  return new Response(readFileSync(file), { headers: { ...staticSecurity,
+    ...(extname(file) === '.html' && htmlSecurity(route === '/admin.html')), 'Content-Type': contentType } });
 }
 const server = createServer(async (incoming, outgoing) => {
   if (!/^127\.0\.0\.1(?::\d+)?$/.test(incoming.headers.host || '')) {

@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 
 await mkdir('dist', { recursive: true });
 await cp('assets', 'dist/assets', { recursive: true });
-await Promise.all(['index.html','product.html','admin.html','404.html','_headers'].map(file => copyFile(file, 'dist/' + file)));
+await Promise.all(['index.html','product.html','admin.html','404.html','robots.txt','_headers'].map(file => copyFile(file, 'dist/' + file)));
 const home = await readFile('index.html', 'utf8');
 const catalog = home
   .replace(/<title>[^<]*<\/title>/, '<title>الكتالوج | AMINE COSTUME</title>')
