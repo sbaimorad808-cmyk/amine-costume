@@ -176,6 +176,21 @@ try {
   assert.equal(await customer.locator('.hero').count(),0);
   assert.equal(await customer.locator('.collection-view-all').count(),0);
   assert.equal(await customer.locator('.filters button').count(),16);
+  const firstCatalogCard = customer.locator('.product-card').first();
+  const productUrl = new URL(await firstCatalogCard.locator('.card-media').getAttribute('href'), customer.url()).href;
+  for (const target of ['.card-category', '.card-name', '.price-note']) {
+    await firstCatalogCard.locator(target).click();
+    await customer.waitForURL(productUrl);
+    await customer.locator('.product-main-image').waitFor();
+    await customer.goBack();
+    await firstCatalogCard.waitFor();
+  }
+  const catalogUrl = customer.url();
+  await firstCatalogCard.locator('.add-cart').click();
+  await customer.locator('.cart-dialog').waitFor();
+  assert.equal(customer.url(),catalogUrl);
+  await customer.locator('.cart-row .cart-remove').click();
+  await customer.locator('.cart-close').click();
   await customer.setViewportSize({width:320,height:844});
   await customer.locator('.language-picker summary').click();
   await customer.getByRole('button',{name:'Français'}).click();

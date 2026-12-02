@@ -67,9 +67,11 @@ function render(){
   card.innerHTML = `
     <a class="card-media"><img decoding="async" alt=""></a>
     <div class="card-body">
-      <p class="card-category"></p>
-      <h2><a class="card-name"></a></h2>
-      <p class="price-note"></p>
+      <a class="card-info">
+        <p class="card-category"></p>
+        <h2 class="card-name"></h2>
+        <p class="price-note"></p>
+      </a>
       <div class="card-actions">
         <button class="add-cart" type="button"></button>
         <a class="card-details"><span></span><span aria-hidden="true" class="card-arrow">↗</span></a>
@@ -81,9 +83,8 @@ function render(){
   image.src = product.image;
   image.alt = name;
   if (grid.children.length >= 4) image.loading = 'lazy';
-  const title = card.querySelector('.card-name');
-  title.href = url;
-  title.textContent = name;
+  card.querySelector('.card-info').href = url;
+  card.querySelector('.card-name').textContent = name;
   card.querySelector('.card-category').textContent = categoryLabels.get(product.category)?.[Number(french)] || product.category;
   card.querySelector('.price-note').textContent = french ? 'Prix sur demande' : 'الثمن عند الاستفسار';
   const add = card.querySelector('.add-cart');

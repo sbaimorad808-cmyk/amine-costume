@@ -197,6 +197,8 @@ body, [data-theme=dark] body {background:var(--paper);color:var(--ink)}
   .card-media:hover img,.product-card:has(.card-details:hover) .card-media img { transform:scale(1.35) }
 }
 .card-body { display:flex; flex-direction:column; flex:1; padding:clamp(10px,1.4vw,20px) }
+.card-info {display:block;border-radius:2px}
+.card-info:hover .card-name,.card-info:focus-visible .card-name {text-decoration:underline;text-underline-offset:.16em}
 .card-category {
   align-self:flex-start;margin:0 0 5px;color:var(--muted);font-size:12px;font-weight:600;
 }
