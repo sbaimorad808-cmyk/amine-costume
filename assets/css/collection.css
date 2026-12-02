@@ -258,3 +258,12 @@ body, [data-theme=dark] body {background:var(--paper);color:var(--ink)}
   .filters button,.category-more summary {padding-inline:9px}
   .category-more summary {white-space:normal;max-width:135px;text-align:start}
 }
+
+.collection-heading h1 {font:500 clamp(32px,5vw,70px)/1.2 Georgia,Cairo,serif;margin:0 0 .23em}
+#collection[data-preview] .filters {display:block}
+#collection[data-preview] .category-shortcuts {flex-wrap:wrap;overflow:visible}
+#collection[data-preview] #result-count {display:none}
+.collection-view-all {display:flex;justify-content:center;margin:clamp(20px,3.5vw,40px) 0}
+.collection-view-all a {display:inline-flex;align-items:center;justify-content:center;min-height:48px;
+  min-width:154px;padding:8px 25px;border-radius:6px;background:var(--burgundy);color:var(--campaign-ink);font-weight:800}
+.collection-view-all a:hover {background:var(--burgundy-hover)}

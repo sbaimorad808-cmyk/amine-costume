@@ -16,6 +16,7 @@ function setLanguage(lang){language=lang==='fr'?'fr':'ar';document.documentEleme
  const searchToggle=document.querySelector('.search-toggle');if(searchToggle)searchToggle.setAttribute('aria-label',language==='fr'?'Rechercher':'البحث');
  const menu=document.querySelector('.menu');if(menu)menu.setAttribute('aria-label',language==='fr'?'Menu':'القائمة');
  const filters=document.querySelector('.filters');if(filters)filters.setAttribute('aria-label',language==='fr'?'Catégories':'الفئات');
+ if(document.querySelector('#collection:not([data-preview])')) document.title = language==='fr'?'Tous les produits | AMINE COSTUME':'الكتالوج | AMINE COSTUME';
  if(hero){hero.setAttribute('aria-label',language==='fr'?'Choisissez votre style : costumes et tenues marocaines à vendre':'اختار إطلالتك، بدلات ولباس مغربي للبيع');const portrait=hero.querySelector('.campaign-portrait img');if(portrait)portrait.alt=language==='fr'?portrait.dataset.altFr:portrait.dataset.altAr;hero.querySelector('.hero-link').setAttribute('aria-label',language==='fr'?'Découvrir la collection':'تصفح التشكيلة');document.title=language==='fr'?'AMINE COSTUME | Choisissez votre style':'AMINE COSTUME | اختار إطلالتك';}
  document.querySelectorAll('[data-ar][data-fr]').forEach(el=>el.textContent=el.dataset[language]);
  document.dispatchEvent(new Event('languagechange'));

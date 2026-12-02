@@ -44,8 +44,26 @@ try {
   assert.equal(await admin.locator('#product-list li').count(),21);
   await customer.goto(origin);
   await customer.locator('.product-card').first().waitFor();
-  assert.equal(await customer.locator('.product-card').count(),21);
+  assert.equal(await customer.locator('.product-card').count(),4);
+  assert.equal(await customer.locator('.filters button').count(),5);
+  assert.equal(await customer.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  const viewAll = customer.locator('.collection-view-all a');
+  assert.equal(await viewAll.getAttribute('href'),'catalog.html');
+  await customer.locator('[data-category=suits]').click();
+  assert.equal(await customer.locator('.product-card').count(),4);
+  assert.equal(await viewAll.getAttribute('href'),'catalog.html?category=suits');
+  await viewAll.click();
+  await customer.locator('.product-card').first().waitFor();
+  assert.equal(await customer.locator('.product-card').count(),11);
+  assert.equal(await customer.locator('[data-category=suits]').getAttribute('aria-pressed'),'true');
+  await customer.reload();
+  await customer.locator('.product-card').first().waitFor();
+  assert.equal(await customer.locator('.product-card').count(),11);
+  assert.equal(await customer.locator('.hero').count(),0);
+  assert.equal(await customer.locator('.collection-view-all').count(),0);
   assert.equal(await customer.locator('.filters button').count(),16);
+  await customer.locator('[data-category=all]').click();
+  assert.equal(await customer.locator('.product-card').count(),21);
   await customer.locator('[data-category=jackets]').click();
   assert.equal(await customer.locator('.product-card').count(),4);
   assert.equal(await customer.locator('.category-panel').isVisible(), false);
@@ -61,6 +79,7 @@ try {
   await customer.locator('.language-picker summary').click();
   await customer.locator('.language-options [data-lang=ar]').click();
   await customer.locator('[data-category=all]').click();
+  await customer.goto(origin);
   assert.equal(await customer.locator('.campaign-portrait img').getAttribute('src'),
     'assets/images/catalog/suits/navy-jacket.jpg');
 

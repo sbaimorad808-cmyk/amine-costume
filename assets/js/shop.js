@@ -1,16 +1,26 @@
 window.store.ready.then(({ products, offline }) => {
-let category='all';
+const preview = document.querySelector('#collection').hasAttribute('data-preview');
+const viewAll = document.querySelector('.collection-view-all a');
+const params = new URLSearchParams(location.search);
 const grid=document.querySelector('.grid'), search=document.querySelector('#search');
 const allCategories = [['all', 'الكل', 'Tout'], ...globalThis.amineCategories];
 const categoryLabels = new Map(allCategories.map(([id, ar, fr]) => [id, [ar, fr]]));
 const filters = document.querySelector('.filters');
+const requestedCategory = params.get('category');
+let category = !preview && categoryLabels.has(requestedCategory) ? requestedCategory : 'all';
+if (!preview && params.has('q')) {
+  search.value = params.get('q');
+  document.querySelector('.search').hidden = false;
+  document.querySelector('.search-toggle').setAttribute('aria-expanded', 'true');
+}
 const shortcuts = filters.querySelector('.category-shortcuts');
 const more = filters.querySelector('.category-more');
 const summary = more.querySelector('summary');
 const panel = more.querySelector('.category-panel');
 const featured = new Set(['all', 'suits', 'jackets', 'traditional', 'shoes']);
-more.hidden = false;
+more.hidden = preview;
 for (const [id] of allCategories.slice(1)) {
+  if (preview && !featured.has(id)) continue;
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.category = id;
@@ -22,6 +32,7 @@ function translateFilters() {
   const language = Number(document.documentElement.lang === 'fr');
   for (const button of filters.querySelectorAll('button')) {
     button.textContent = categoryLabels.get(button.dataset.category)[language];
+    button.setAttribute('aria-pressed', String(button.dataset.category === category));
   }
   const extra = !featured.has(category);
   const moreLabel = language ? 'Plus de catégories' : 'المزيد من الفئات';
@@ -30,9 +41,24 @@ function translateFilters() {
   summary.setAttribute('aria-label', selectedLabel ? moreLabel + ' · ' + selectedLabel : moreLabel);
   summary.classList.toggle('category-selected', extra);
 }
+function catalogParams() {
+  const query = new URLSearchParams();
+  if (category !== 'all') query.set('category', category);
+  if (search.value.trim()) query.set('q', search.value.trim());
+  return query.size ? '?' + query.toString() : '';
+}
+function updateDestination() {
+  if (!preview || !viewAll) return;
+  const french = document.documentElement.lang === 'fr';
+  viewAll.href = 'catalog.html' + catalogParams();
+  viewAll.textContent = french ? 'Voir tous les produits' : 'عرض الكل';
+  const label = categoryLabels.get(category)[Number(french)];
+  const description = category === 'all' ? viewAll.textContent : viewAll.textContent + ' · ' + label;
+  viewAll.setAttribute('aria-label', description);
+}
 function render(){
  const matches=products.filter(p=>(category==='all'||p.category===category)&&(p.name.toLowerCase().includes(search.value.trim().toLowerCase())||p.fr.toLowerCase().includes(search.value.trim().toLowerCase()))); grid.replaceChildren();
- for(const product of matches){
+ for(const product of preview ? matches.slice(0,4) : matches){
   const french = document.documentElement.lang === 'fr';
   const name = french ? product.fr : product.name;
   const url = 'product.html?id=' + product.photo;
@@ -69,22 +95,24 @@ function render(){
   details.setAttribute('aria-label', (french ? 'Voir les détails : ' : 'تفاصيل ') + name);
   grid.append(card);
  }
- document.querySelector('#result-count').textContent=matches.length+(document.documentElement.lang==='fr'?' modèles':' موديل');
+ document.querySelector('#result-count').textContent=preview ? '' : matches.length+(document.documentElement.lang==='fr'?' modèles':' موديل');
+ updateDestination();
  document.querySelector('.empty').hidden=offline||matches.length!==0;
 }
 filters.addEventListener('click', event => {
   const button = event.target.closest('button[data-category]');
   if (!button) return;
   category = button.dataset.category;
-  for (const filter of filters.querySelectorAll('button')) {
-    filter.setAttribute('aria-pressed', String(filter === button));
-  }
   more.open = false;
   if (panel.contains(button)) summary.focus({ preventScroll: true });
   translateFilters();
   render();
+  if (!preview && location.protocol !== 'file:') history.replaceState(null, '', location.pathname + catalogParams());
 });
-search.addEventListener('input',render);
+search.addEventListener('input', () => {
+  render();
+  if (!preview && location.protocol !== 'file:') history.replaceState(null, '', location.pathname + catalogParams());
+});
 document.querySelector('.search-toggle').addEventListener('click',e=>{const box=document.querySelector('.search');box.hidden=!box.hidden;e.currentTarget.setAttribute('aria-expanded',String(!box.hidden));if(!box.hidden)search.focus();});
 document.querySelector('.menu').addEventListener('click',e=>{const open=document.querySelector('#nav').classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',String(open));});
 document.querySelectorAll('#nav a').forEach(a=>a.addEventListener('click',()=>{document.querySelector('#nav').classList.remove('open');document.querySelector('.menu').setAttribute('aria-expanded','false');}));
