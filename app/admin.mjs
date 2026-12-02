@@ -3,6 +3,14 @@ import '../assets/js/categories.js';
 const $ = selector => document.querySelector(selector);
 const formValue = (form, name) => form.elements.namedItem(name);
 const authForms = ['#login', '#send-code', '#verify-code', '#change-password'];
+const passwordToggles = document.querySelectorAll('.password-toggle');
+function setPasswordVisibility(toggle, visible) {
+  document.getElementById(toggle.getAttribute('aria-controls')).type = visible ? 'text' : 'password';
+  toggle.setAttribute('aria-pressed', String(visible));
+}
+for (const toggle of passwordToggles) {
+  toggle.addEventListener('click', () => setPasswordVisibility(toggle, toggle.getAttribute('aria-pressed') === 'false'));
+}
 const labels = {
   new: 'جديد', contacted: 'تم التواصل', confirmed: 'مؤكّد', completed: 'مكتمل', cancelled: 'ملغى'
 };
@@ -86,6 +94,7 @@ function pic(photo, alt = '') {
   return node;
 }
 function showAuth(which, note = '') {
+  for (const toggle of passwordToggles) setPasswordVisibility(toggle, false);
   $('#auth').hidden = false;
   $('#dashboard').hidden = true;
   $('#logout').hidden = !state;

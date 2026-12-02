@@ -26,6 +26,15 @@ h2{font-size:1.22rem}
 form:not([hidden]){display:grid;gap:1rem}
 label{display:grid;gap:.3rem;font-weight:600}
 input:not([type=checkbox]),select{width:100%;min-height:44px;padding:.5rem .65rem}
+.password-field{display:grid;gap:.3rem}
+.password-input{position:relative}
+.password-input input:not([type=checkbox]){padding-right:3.25rem}
+.password-input input::-ms-reveal{display:none}
+.password-toggle{position:absolute;inset-block:0;right:0;width:44px;min-height:44px;display:grid;place-items:center;padding:0;background:transparent;color:var(--muted);border:0}
+.password-toggle:hover,.password-toggle[aria-pressed=true]{color:var(--accent)}
+.password-toggle:focus-visible{outline-offset:-3px}
+.password-toggle svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.password-toggle[aria-pressed=false] .password-slash{display:none}
 input[type=file]{background:#f7efe6}
 .check{display:flex;gap:.6rem;align-items:center}
 .grid-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}

@@ -30,7 +30,7 @@ try {
   const chrome = process.env.CHROME_EXECUTABLE || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
   browser = await chromium.launch({ headless:true, executablePath:existsSync(chrome) ? chrome : undefined,
     args:['--disable-gpu','--renderer-process-limit=1'] });
-  const admin = await browser.newPage({ reducedMotion:'reduce' });
+  const admin = await browser.newPage({ viewport:{width:390,height:844}, reducedMotion:'reduce' });
   admin.setDefaultTimeout(7500);
   const customer = await browser.newPage({ viewport:{width:390,height:844}, reducedMotion:'reduce' });
   customer.setDefaultTimeout(7500);
@@ -47,9 +47,22 @@ try {
   }
   const errors = [];
   for (const page of [admin,customer]) page.on('pageerror', error => errors.push(error.message));
+  async function checkPasswordToggle(id, value) {
+    const field = admin.locator('#' + id);
+    const toggle = admin.locator(`[aria-controls="${id}"]`);
+    assert.equal(await field.getAttribute('type'), 'password');
+    await toggle.click();
+    assert.equal(await field.getAttribute('type'), 'text');
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(await field.inputValue(), value);
+    await toggle.press('Space');
+    assert.equal(await field.getAttribute('type'), 'password');
+    assert.equal(await field.inputValue(), value);
+  }
   await admin.goto(origin + '/admin');
   await admin.locator('#login [name=email]').fill(email);
   await admin.locator('#login [name=password]').fill(password);
+  await checkPasswordToggle('login-password', password);
   await admin.locator('#login .primary').click();
   await admin.locator('#dashboard').waitFor();
   assert.equal(await admin.locator('#product-list li').count(),21);
@@ -267,6 +280,8 @@ try {
   const next = 'local-browser-changed';
   await admin.locator('#change-password [name=password]').fill(next);
   await admin.locator('#change-password [name=confirm]').fill(next);
+  await checkPasswordToggle('new-password', next);
+  await checkPasswordToggle('confirm-password', next);
   await admin.locator('#change-password .primary').click();
   await admin.locator('#login [name=password]').fill(next);
   await admin.locator('#login .primary').click();
