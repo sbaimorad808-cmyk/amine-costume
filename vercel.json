@@ -9,8 +9,24 @@
       "destination": "/admin.html"
     },
     {
+      "source": "/api/catalog",
+      "destination": "/api/amine?__route=api/catalog"
+    },
+    {
+      "source": "/api/orders",
+      "destination": "/api/amine?__route=api/orders"
+    },
+    {
+      "source": "/api/auth/:path*",
+      "destination": "/api/amine?__route=api/auth/:path*"
+    },
+    {
+      "source": "/api/admin/:path*",
+      "destination": "/api/amine?__route=api/admin/:path*"
+    },
+    {
       "source": "/media/:filename",
-      "destination": "/api/media/:filename"
+      "destination": "/api/amine?__route=media/:filename"
     }
   ],
   "headers": [
