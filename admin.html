@@ -130,7 +130,14 @@
       <ul id="product-list" class="product-list"></ul>
     </section>
     <section id="orders" class="panel" aria-labelledby="orders-title" hidden>
-      <div class="section-heading"><h2 id="orders-title">الطلبات</h2><button id="refresh-orders" type="button">تحديث</button></div>
+      <div class="section-heading">
+        <h2 id="orders-title">الطلبات</h2>
+        <div class="order-toolbar">
+          <button id="refresh-orders" type="button">تحديث</button>
+          <button id="open-orders-reset" type="button" class="danger">مسح الطلبات</button>
+        </div>
+      </div>
+      <p id="orders-reset-feedback" class="status" role="status"></p>
       <form id="order-filters" class="grid-two">
         <label>بحث بالاسم، الهاتف أو المرجع<input name="q" type="search" maxlength="100"></label>
         <label>الحالة<select name="status"><option value="">كل الحالات</option></select></label>
@@ -207,14 +214,25 @@
     </section>
   </section>
 </main>
-<dialog id="analytics-reset" aria-labelledby="analytics-reset-title" aria-describedby="analytics-reset-description">
+<dialog id="orders-reset" class="reset-dialog" aria-labelledby="orders-reset-title" aria-describedby="orders-reset-description">
+  <form id="orders-reset-form">
+    <h2 id="orders-reset-title">تمسح جميع الطلبات؟</h2>
+    <p id="orders-reset-description">غادي يتمسح سجل الطلبات كامل نهائياً، بجميع الحالات وحتى الطلبات المخفية بالفلتر.</p>
+    <p id="orders-reset-error" class="status" role="alert"></p>
+    <div class="reset-dialog-buttons">
+      <button id="cancel-orders-reset" type="button" autofocus>إلغاء</button>
+      <button type="submit" class="primary reset-dialog-confirm">مسح نهائي</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="analytics-reset" class="reset-dialog" aria-labelledby="analytics-reset-title" aria-describedby="analytics-reset-description">
   <form id="analytics-reset-form">
     <h2 id="analytics-reset-title">تمسح إحصائيات الزيارات؟</h2>
     <p id="analytics-reset-description">غادي يتمسح سجل الزيارات ديال جميع الفترات نهائياً، ويبدأ العدّ من جديد مع الزيارات المقبلة.</p>
     <p id="analytics-reset-error" class="status" role="alert"></p>
-    <div class="analytics-reset-buttons">
+    <div class="reset-dialog-buttons">
       <button id="cancel-analytics-reset" type="button" autofocus>إلغاء</button>
-      <button type="submit" class="primary analytics-reset-confirm">مسح نهائي</button>
+      <button type="submit" class="primary reset-dialog-confirm">مسح نهائي</button>
     </div>
   </form>
 </dialog>

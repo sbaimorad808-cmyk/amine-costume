@@ -155,6 +155,12 @@ export function localServices({ directory, products, email, password, deliverMai
         return { reference: order.reference };
       });
     },
+    resetOrders(actor) {
+      transaction(db, () => {
+        const deleted = db.prepare('DELETE FROM orders').run().changes;
+        if (deleted) repo.audit({ actor, action: 'orders_reset' });
+      });
+    },
     orders({ status, query, page }) {
       const range = db.prepare(`
         SELECT data FROM orders

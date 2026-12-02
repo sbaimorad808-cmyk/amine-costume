@@ -313,6 +313,10 @@ export function createApi(repo, auth, verifyOrder) {
         const query = trim(url.searchParams.get('q'), 100);
         return payload(await repo.orders({ status, query: phoneNumber(query) || query, page }));
       }
+      if (path === '/api/admin/orders' && method === 'DELETE') {
+        await repo.resetOrders(user.email);
+        return payload({ ok: true });
+      }
       const orderMatch = path.match(/^\/api\/admin\/orders\/([a-f0-9-]+)$/);
       if (orderMatch && method === 'PATCH' && requestId.test(orderMatch[1])) {
         const data = await body(request);

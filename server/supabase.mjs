@@ -153,6 +153,7 @@ export function hostedServices(env) {
     auditRecent: () => rpc('store_audit_recent', {}),
     createOrder: order => rpc('store_order_create', { details: order }),
     orders: ({ status, query, page }) => rpc('store_order_list', { desired_status: status, search_text: query, page_number: page }),
+    resetOrders: actor => rpc('store_reset_orders', { actor_name: actor }),
     changeOrder: (id, status, actor) => rpc('store_order_status_audited', { order_id: id, next_status: status, actor_name: actor }),
     async putMedia(path, blob) {
       const { response } = await call('/storage/v1/object/store-images/' + objectKey(path), { method: 'POST', blob });

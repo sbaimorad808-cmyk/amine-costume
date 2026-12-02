@@ -228,7 +228,7 @@ test('hosted SQL migration, private roles, atomic order snapshots and one-time g
       CREATE SCHEMA auth; CREATE TABLE auth.users (id uuid primary key, email text, encrypted_password text);
       CREATE SCHEMA storage; CREATE TABLE storage.buckets (id text primary key, name text, public bool,
         file_size_limit integer, allowed_mime_types text[]);`);
-    for (const file of ['202612010001_store.sql','202612010002_seed.sql','202612010003_categories.sql','202612020004_analytics.sql','202612020005_security.sql','20261202142400_analytics_reset.sql']) {
+    for (const file of ['202612010001_store.sql','202612010002_seed.sql','202612010003_categories.sql','202612020004_analytics.sql','202612020005_security.sql','20261202142400_analytics_reset.sql','20261202142908_orders_reset.sql']) {
       await db.exec(await readFile('supabase/migrations/' + file, 'utf8'));
     }
     await db.exec('SET ROLE anon');
@@ -236,10 +236,12 @@ test('hosted SQL migration, private roles, atomic order snapshots and one-time g
     await assert.rejects(db.query('SELECT * FROM private.store_orders'), /permission denied/);
     await assert.rejects(db.query('SELECT public.store_analytics(7)'), /permission denied/);
     await assert.rejects(db.query("SELECT public.store_reset_analytics('test')"), /permission denied/);
+    await assert.rejects(db.query("SELECT public.store_reset_orders('test')"), /permission denied/);
     await assert.rejects(db.query('SELECT public.store_audit_recent()'), /permission denied/);
     await assert.rejects(db.query("SELECT public.store_take_limit('example',5,600)"), /permission denied/);
     await assert.rejects(db.query("SELECT public.store_track_view(gen_random_uuid(),repeat('a',64),'direct','unknown')"), /permission denied/);
     await db.exec('SET ROLE authenticated');
+    await assert.rejects(db.query("SELECT public.store_reset_orders('test')"), /permission denied/);
     await assert.rejects(db.query("SELECT public.store_reset_analytics('test')"), /permission denied/);
     await assert.rejects(db.query('SELECT public.store_order_list(null,\'\',0)'), /permission denied/);
     await db.exec('SET ROLE service_role');
@@ -278,6 +280,16 @@ test('hosted SQL migration, private roles, atomic order snapshots and one-time g
     assert.equal((await getOrders(1)).orders.length,0);
     const updated = await db.query("SELECT public.store_order_status($1,'contacted') AS value",[list.orders[0].id]);
     assert.equal(updated.rows[0].value.status,'contacted');
+    await db.query('SELECT public.store_reset_orders($1)', [admin]);
+    await db.query('SELECT public.store_reset_orders($1)', [admin]);
+    assert.deepEqual(await getOrders(), { orders:[], more:false });
+    const ordersAudit = (await db.query('SELECT public.store_audit_recent() AS value')).rows[0].value;
+    assert.equal(ordersAudit.filter(entry => entry.action === 'orders_reset').length,1);
+    assert.equal((await db.query('SELECT public.store_analytics(1) AS value')).rows[0].value.pageviews,1);
+    const published = value.state.products.find(item => item.published);
+    const newOrder = { ...details, requestId:requestId(), items:[{id:published.photo, quantity:1}] };
+    await db.query('SELECT public.store_order_create($1)', [newOrder]);
+    assert.equal((await getOrders()).orders.length,1);
     const grant = requestId();
     await db.query("SELECT public.store_recovery_issue($1,'temporary-token')", [grant]);
     const consume = async () => (await db.query('SELECT public.store_recovery_consume($1) AS value', [grant])).rows[0].value;

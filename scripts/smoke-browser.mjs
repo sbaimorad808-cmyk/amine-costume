@@ -304,6 +304,21 @@ try {
   await order.waitFor();
   await order.locator('select').selectOption('confirmed');
   await admin.locator('#flash').getByText('تحفظات حالة الطلب.').waitFor();
+  const orderEndpoint = origin + '/api/admin/orders';
+  assert.equal((await customer.request.delete(orderEndpoint, { headers:{ Origin:origin } })).status(),401);
+  assert.equal((await admin.request.delete(orderEndpoint, { headers:{ Origin:'https://example.test' } })).status(),403);
+  await admin.locator('#open-orders-reset').click();
+  await admin.locator('#cancel-orders-reset').click();
+  assert.equal(await order.isVisible(),true);
+  await admin.locator('#order-filters [name=status]').selectOption('cancelled');
+  await admin.locator('#order-filters button[type=submit]').click();
+  await order.waitFor({ state:'detached' });
+  await admin.locator('#open-orders-reset').click();
+  await admin.locator('#orders-reset button[type=submit]').click();
+  await admin.locator('#orders-reset-feedback').getByText('تمسح سجل الطلبات.').waitFor();
+  await admin.locator('#order-list').getByText('ما كاين حتى طلب مطابق.').waitFor();
+  assert.equal(await admin.locator('#order-filters [name=status]').inputValue(),'');
+  assert.deepEqual((await (await admin.request.get(orderEndpoint)).json()).orders,[]);
 
   await customer.locator('.cart-close').click();
   await customer.locator('.language-picker summary').click();
