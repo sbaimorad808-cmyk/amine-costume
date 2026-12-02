@@ -106,7 +106,7 @@
   async function load() {
     if (location.protocol === 'file:') return legacy;
     try {
-      const response = await fetch('/api/catalog', {cache: 'no-store'});
+      const response = await fetch('/api/catalog', {cache: 'no-store', signal: AbortSignal.timeout(10_000)});
       if (response.status === 404) return legacy;
       const data = await response.json();
       if (data.error === 'setup_required') return legacy;

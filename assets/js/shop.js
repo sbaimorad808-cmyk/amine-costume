@@ -118,6 +118,8 @@ document.querySelector('.menu').addEventListener('click',e=>{const open=document
 document.querySelectorAll('#nav a').forEach(a=>a.addEventListener('click',()=>{document.querySelector('#nav').classList.remove('open');document.querySelector('.menu').setAttribute('aria-expanded','false');}));
 translateFilters();
 render();
+grid.removeAttribute('aria-busy');
+document.querySelector('.catalog-loading').hidden = true;
 document.addEventListener('languagechange', () => { translateFilters(); render(); });
 
 });

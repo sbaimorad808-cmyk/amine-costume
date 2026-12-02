@@ -42,8 +42,21 @@ try {
   await admin.locator('#login .primary').click();
   await admin.locator('#dashboard').waitFor();
   assert.equal(await admin.locator('#product-list li').count(),21);
+  let releaseCatalog;
+  const catalogGate = new Promise(resolve => { releaseCatalog = resolve; });
+  await customer.route('**/api/catalog', async route => {
+    await catalogGate;
+    await route.continue();
+  }, { times: 1 });
   await customer.goto(origin);
+  await customer.locator('.catalog-loading').waitFor();
+  assert.equal(await customer.locator('.grid').getAttribute('aria-busy'),'true');
+  assert.equal(await customer.locator('.catalog-skeleton').count(),4);
+  releaseCatalog();
   await customer.locator('.product-card').first().waitFor();
+  assert.equal(await customer.locator('.catalog-loading').isVisible(),false);
+  assert.equal(await customer.locator('.catalog-skeleton').count(),0);
+  assert.equal(await customer.locator('.grid').getAttribute('aria-busy'),null);
   assert.equal(await customer.locator('.product-card').count(),4);
   assert.equal(await customer.locator('.filters button').count(),5);
   assert.equal(await customer.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
