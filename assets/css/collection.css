@@ -155,7 +155,7 @@ body, [data-theme=dark] body {background:var(--paper);color:var(--ink)}
 @media(max-width:850px){.toolbar{flex-direction:column;align-items:stretch;gap:12px}.filters{width:100%}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.header .brand{font-size:29px}.filters button{font-size:12px;padding-inline:2px}.card .add-cart{font-size:13px}.product-copy h1{font-size:32px}.cart-dialog{width:96vw}}
 
-#collection { --product-media-ratio: 4 / 5 }
+#collection { --product-media-ratio: 8 / 9 }
 #collection .grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(12px, 1.8vw, 26px);
@@ -218,7 +218,12 @@ body, [data-theme=dark] body {background:var(--paper);color:var(--ink)}
   #collection .grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
 }
 @media(max-width:760px) {
+  #collection { --product-media-ratio: 1 / 1 }
   #collection .grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .card-body {padding-block:8px}
+  .card-category {margin-block-end:3px}
+  .product-card h2 {margin-block-end:4px}
+  .product-card .price-note {margin-block-end:7px}
   .product-card .add-cart::before {display:none}
   .card-arrow {display:none}
 }
