@@ -155,7 +155,25 @@ async function sendRecovery() {
 }
 bindForm('#send-code', '#auth-status', async form => {
   recoveryEmail = formValue(form, 'email').value;
-  await sendRecovery();
+  const existingCode = $('#use-existing-code');
+  existingCode.disabled = true;
+  try {
+    await sendRecovery();
+  } catch (error) {
+    if (error.code === 'rate_limit') {
+      throw new Error('وصلتي لحدّ الإرسال. إلا وصلك كود، اضغط «عندي كود».');
+    }
+    throw error;
+  } finally {
+    existingCode.disabled = false;
+  }
+});
+$('#use-existing-code').addEventListener('click', () => {
+  const email = formValue($('#send-code'), 'email');
+  if (!email.reportValidity()) return;
+  recoveryEmail = email.value;
+  $('#verify-code').reset();
+  showAuth('#verify-code', 'دخل آخر كود وصلك فالإيميل.');
 });
 $('#resend').addEventListener('click', async event => {
   event.currentTarget.disabled = true;

@@ -37,7 +37,9 @@
     </form>
     <form id="send-code" hidden>
       <label>بريد حساب الإدارة<input name="email" type="email" dir="ltr" autocomplete="username" maxlength="254" required></label>
-      <button class="primary">صيفط رسالة الاسترجاع</button><button type="button" class="link return-login">رجوع للدخول</button>
+      <button class="primary">صيفط رسالة الاسترجاع</button>
+      <button id="use-existing-code" type="button" class="link">عندي كود</button>
+      <button type="button" class="link return-login">رجوع للدخول</button>
     </form>
     <form id="verify-code" hidden>
       <label>الكود من الإيميل<input name="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>

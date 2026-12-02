@@ -275,7 +275,19 @@ try {
   const inbox = await (await admin.request.get(mailUrl ? new URL('/view/latest.txt',mailUrl).href : origin + '/_local/mail')).text();
   const code = inbox.match(/Recovery code: (\d{6})/)?.[1];
   assert.ok(code);
+  await admin.locator('#verify-code .return-login').click();
+  await admin.locator('[data-panel=security]').click();
+  await admin.locator('#start-password-change').click();
+  let recoveryRequests = 0;
+  await admin.route('**/api/auth/recovery', async route => {
+    recoveryRequests++;
+    await route.fulfill({ status:429, json:{ error:'rate_limit' } });
+  });
+  await admin.locator('#send-code .primary').click();
+  await admin.locator('#auth-status').getByText('وصلتي لحدّ الإرسال.', { exact:false }).waitFor();
+  await admin.locator('#use-existing-code').click();
   await admin.locator('#verify-code [name=code]').fill(code);
+  assert.equal(recoveryRequests, 1);
   await admin.locator('#verify-code .primary').click();
   const next = 'local-browser-changed';
   await admin.locator('#change-password [name=password]').fill(next);
