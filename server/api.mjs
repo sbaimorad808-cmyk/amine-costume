@@ -168,7 +168,7 @@ export function createApi(repo, auth, verifyOrder) {
       if (!['GET', 'HEAD'].includes(method)) sameOrigin(request);
       if (path === '/api/catalog' && method === 'GET') {
         const { state } = await repo.readState();
-        return payload({ products: listPublic(state), settings: state.settings, challenge: verifyOrder.siteKey || null });
+        return payload({ products: listPublic(state), settings: state.settings, challenge: verifyOrder.siteKey || null, checkout: verifyOrder.available !== false });
       }
       if (path === '/api/orders' && method === 'POST') {
         const data = await body(request);

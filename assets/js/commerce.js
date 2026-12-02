@@ -115,7 +115,7 @@
       activePhone = data.settings.phone;
       updateContactLinks();
       applyHero(data.settings, data.products);
-      return {...data, live: true};
+      return {...data, live: data.checkout !== false};
     } catch {
       const notice = document.createElement('p');
       notice.className = 'store-offline';

@@ -3,7 +3,7 @@ import { ApiError } from './api.mjs';
 export function hostedServices(env) {
   const url = env.SUPABASE_URL?.replace(/\/$/, '');
   if (!url || !env.SUPABASE_ANON_KEY || !env.SUPABASE_SERVICE_ROLE_KEY ||
-      !env.ADMIN_EMAIL || !env.ADMIN_USER_ID || !env.TURNSTILE_SITE_KEY || !env.TURNSTILE_SECRET_KEY) {
+      !env.ADMIN_EMAIL || !env.ADMIN_USER_ID) {
     throw new ApiError(503, 'setup_required');
   }
   const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
@@ -91,9 +91,12 @@ export function hostedServices(env) {
     },
     mediaUrl: path => url + '/storage/v1/object/public/store-images/' + objectKey(path)
   };
+  const checkoutAvailable = Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY);
   const verifyOrder = {
-    siteKey: env.TURNSTILE_SITE_KEY,
+    available: checkoutAvailable,
+    siteKey: checkoutAvailable ? env.TURNSTILE_SITE_KEY : null,
     async check(token, request) {
+      if (!checkoutAvailable) throw new ApiError(503, 'setup_required');
       if (typeof token !== 'string' || token.length > 2048 || !token) throw new ApiError(400, 'verify_order');
       const params = new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: token });
       const ip = request.headers.get('CF-Connecting-IP');
