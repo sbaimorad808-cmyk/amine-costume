@@ -8,6 +8,7 @@ export function hostedServices(env) {
   }
   const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
   const email = env.ADMIN_EMAIL.toLowerCase();
+  const recoveryLink = env.AUTH_RECOVERY_METHOD !== 'code';
   async function call(path, { method = 'GET', data, blob, key = serviceKey, token = key } = {}) {
     const headers = { apikey: key, Authorization: 'Bearer ' + token };
     if (data !== undefined) headers['Content-Type'] = 'application/json';
@@ -40,7 +41,7 @@ export function hostedServices(env) {
     return { token, email };
   }
   const auth = {
-    recoveryLink: true,
+    recoveryLink,
     async login(input, password) {
       if (input !== email) throw new ApiError(401, 'invalid_login');
       const { response, result } = await authRequest('token?grant_type=password', 'POST', { email, password });
@@ -59,6 +60,13 @@ export function hostedServices(env) {
       if (token) await authRequest('logout?scope=local', 'POST', undefined, token);
     },
     async sendRecovery(input, origin) {
+      if (!recoveryLink) {
+        if (input !== email) return;
+        const { response } = await authRequest('recover', 'POST', { email });
+        rateLimited(response);
+        if (!response.ok) throw new ApiError(503, 'service_unavailable');
+        return;
+      }
       const random = crypto.getRandomValues(new Uint8Array(32));
       const base64url = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
       const verifier = base64url(random);
@@ -78,7 +86,7 @@ export function hostedServices(env) {
       return recoveryGrant(response, result);
     },
     async verifyLink(code, verifier) {
-      if (!/^[\w-]{43}$/.test(verifier)) throw new ApiError(400, 'invalid_code');
+      if (!recoveryLink || !/^[\w-]{43}$/.test(verifier)) throw new ApiError(400, 'invalid_code');
       const { response, result } = await authRequest('token?grant_type=pkce', 'POST', {
         auth_code: code, code_verifier: verifier
       });

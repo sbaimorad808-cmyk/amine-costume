@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { createApi } from '../server/api.mjs';
 import { localServices } from '../server/local.mjs';
+import { hostedServices } from '../server/supabase.mjs';
 import { readWebp } from '../server/webp.mjs';
 
 const admin = 'admin@example.test';
@@ -20,6 +21,33 @@ const requestId = () => crypto.randomUUID();
 function cookies(response, name) {
   return response.headers.getSetCookie().find(value => value.startsWith(name + '='))?.split(';')[0] ?? '';
 }
+
+test('hosted code recovery requests and verifies a numeric Supabase token', async t => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push([new URL(url).pathname, JSON.parse(options.body)]);
+    return Response.json({ user: { id: 'test-admin', email: admin }, access_token: 'test-token' });
+  });
+  const { auth } = hostedServices({
+    SUPABASE_URL: 'https://example.test',
+    SUPABASE_ANON_KEY: 'anon',
+    SUPABASE_SERVICE_ROLE_KEY: 'service',
+    ADMIN_EMAIL: admin,
+    ADMIN_USER_ID: 'test-admin',
+    AUTH_RECOVERY_METHOD: 'code'
+  });
+  assert.equal(auth.recoveryLink, false);
+  assert.equal(await auth.sendRecovery(admin, origin), undefined);
+  assert.equal(await auth.sendRecovery('other@example.test', origin), undefined);
+  await assert.rejects(auth.verifyLink('dummy', 'a'.repeat(43)));
+  const grant = await auth.verify(admin, '012345');
+  assert.equal(grant.email, admin);
+  assert.deepEqual(calls, [
+    ['/auth/v1/recover', { email: admin }],
+    ['/auth/v1/verify', { email: admin, token: '012345', type: 'recovery' }],
+    ['/rest/v1/rpc/store_recovery_issue', { grant_id: grant.token, access: 'test-token' }]
+  ]);
+});
 
 test('local server contract: admin, media, catalog, checkout, and recovery', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'amine-tests-'));
