@@ -48,11 +48,16 @@ try {
   assert.equal(await customer.locator('.filters button').count(),16);
   await customer.locator('[data-category=jackets]').click();
   assert.equal(await customer.locator('.product-card').count(),4);
+  assert.equal(await customer.locator('.category-panel').isVisible(), false);
+  await customer.locator('.category-more summary').click();
   await customer.locator('[data-category=fragrance]').click();
+  assert.equal(await customer.locator('.category-panel').isVisible(), false);
+  assert.equal(await customer.locator('.category-more-label').textContent(),'العطور');
+  assert.equal(await customer.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   await customer.locator('.empty').waitFor();
   await customer.locator('.language-picker summary').click();
   await customer.getByRole('button',{name:'Français'}).click();
-  assert.equal(await customer.locator('[data-category=fragrance]').textContent(),'Parfums');
+  assert.equal(await customer.locator('.category-more-label').textContent(),'Parfums');
   await customer.locator('.language-picker summary').click();
   await customer.locator('.language-options [data-lang=ar]').click();
   await customer.locator('[data-category=all]').click();

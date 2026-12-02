@@ -4,18 +4,31 @@ const grid=document.querySelector('.grid'), search=document.querySelector('#sear
 const allCategories = [['all', 'الكل', 'Tout'], ...globalThis.amineCategories];
 const categoryLabels = new Map(allCategories.map(([id, ar, fr]) => [id, [ar, fr]]));
 const filters = document.querySelector('.filters');
+const shortcuts = filters.querySelector('.category-shortcuts');
+const more = filters.querySelector('.category-more');
+const summary = more.querySelector('summary');
+const panel = more.querySelector('.category-panel');
+const featured = new Set(['all', 'suits', 'jackets', 'traditional', 'shoes']);
+more.hidden = false;
 for (const [id] of allCategories.slice(1)) {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.category = id;
   button.setAttribute('aria-pressed', 'false');
-  filters.append(button);
+  const group = featured.has(id) ? shortcuts : panel;
+  group.append(button);
 }
 function translateFilters() {
   const language = Number(document.documentElement.lang === 'fr');
   for (const button of filters.querySelectorAll('button')) {
     button.textContent = categoryLabels.get(button.dataset.category)[language];
   }
+  const extra = !featured.has(category);
+  const moreLabel = language ? 'Plus de catégories' : 'المزيد من الفئات';
+  const selectedLabel = extra ? categoryLabels.get(category)[language] : null;
+  summary.querySelector('.category-more-label').textContent = selectedLabel || moreLabel;
+  summary.setAttribute('aria-label', selectedLabel ? moreLabel + ' · ' + selectedLabel : moreLabel);
+  summary.classList.toggle('category-selected', extra);
 }
 function render(){
  const matches=products.filter(p=>(category==='all'||p.category===category)&&(p.name.toLowerCase().includes(search.value.trim().toLowerCase())||p.fr.toLowerCase().includes(search.value.trim().toLowerCase()))); grid.replaceChildren();
@@ -59,7 +72,18 @@ function render(){
  document.querySelector('#result-count').textContent=matches.length+(document.documentElement.lang==='fr'?' modèles':' موديل');
  document.querySelector('.empty').hidden=offline||matches.length!==0;
 }
-document.querySelectorAll('.filters button').forEach(b=>b.addEventListener('click',()=>{category=b.dataset.category;document.querySelectorAll('.filters button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render();}));
+filters.addEventListener('click', event => {
+  const button = event.target.closest('button[data-category]');
+  if (!button) return;
+  category = button.dataset.category;
+  for (const filter of filters.querySelectorAll('button')) {
+    filter.setAttribute('aria-pressed', String(filter === button));
+  }
+  more.open = false;
+  if (panel.contains(button)) summary.focus({ preventScroll: true });
+  translateFilters();
+  render();
+});
 search.addEventListener('input',render);
 document.querySelector('.search-toggle').addEventListener('click',e=>{const box=document.querySelector('.search');box.hidden=!box.hidden;e.currentTarget.setAttribute('aria-expanded',String(!box.hidden));if(!box.hidden)search.focus();});
 document.querySelector('.menu').addEventListener('click',e=>{const open=document.querySelector('#nav').classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',String(open));});
