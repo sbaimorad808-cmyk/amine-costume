@@ -102,8 +102,27 @@ try {
   await admin.locator('#analytics-results').waitFor();
   assert.equal(await admin.locator('#analytics-visitors').textContent(),'1');
   assert.equal(await admin.locator('#analytics-pageviews').textContent(),'2');
-  assert.equal(await admin.locator('#analytics-sources div').filter({ hasText:'إنستغرام' }).locator('dd').textContent(),'2');
-  assert.equal(await admin.locator('#analytics-connections div').filter({ hasText:'واي فاي' }).locator('dd').textContent(),'2');
+  const firstSource = admin.locator('#analytics-sources .analytics-row').first();
+  assert.equal(await firstSource.getAttribute('data-channel'),'instagram');
+  assert.equal(await firstSource.locator('.analytics-count').textContent(),'2');
+  assert.equal(await firstSource.locator('progress').evaluate(meter => meter.value),1);
+  for (const channel of ['instagram','facebook','tiktok','whatsapp']) {
+    const icon = admin.locator(`#analytics-sources [data-channel=${channel}] use`);
+    assert.equal(await icon.getAttribute('href'),'#analytics-icon-' + channel);
+  }
+  assert.equal(await admin.locator('#analytics-connections [data-channel=wifi] .analytics-count').textContent(),'2');
+  assert.equal(await admin.locator('#analytics-connection-note').isVisible(),false);
+  const analyticsViewport = admin.viewportSize();
+  await admin.setViewportSize({ width:390, height:844 });
+  const cards = await admin.locator('.analytics-totals > div').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
+  assert.equal(cards[0],cards[1]);
+  assert.equal(await admin.locator('#analytics').evaluate(panel => panel.scrollWidth <= panel.clientWidth),true);
+  const monthlyAnalytics = admin.waitForResponse(response => response.url().endsWith('/api/admin/analytics?days=30'));
+  await admin.locator('#analytics-range label').filter({ hasText:'30 يوم' }).click();
+  assert.equal((await monthlyAnalytics).status(),200);
+  await admin.locator('#analytics-results').waitFor();
+  assert.equal(await admin.locator('#analytics-pageviews').textContent(),'2');
+  await admin.setViewportSize(analyticsViewport);
   await admin.locator('[data-panel=products]').click();
   let releaseCatalog;
   const catalogGate = new Promise(resolve => { releaseCatalog = resolve; });

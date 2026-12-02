@@ -163,10 +163,42 @@ const analyticsConnections = {
   wifi:'واي فاي', cellular:'بيانات الهاتف', ethernet:'اتصال سلكي', other:'اتصال آخر', unknown:'غير معروف'
 };
 const analyticsNumber = new Intl.NumberFormat('ar-MA');
-function renderBreakdown(selector, labels, counts) {
-  $(selector).replaceChildren(...Object.entries(labels).map(([key, label]) => {
+const analyticsPercent = new Intl.NumberFormat('ar-MA', { style:'percent', maximumFractionDigits:1 });
+function analyticsIcon(name) {
+  const svgNamespace = 'http://www.w3.org/2000/svg';
+  const badge = make('span');
+  badge.className = 'analytics-icon';
+  badge.setAttribute('aria-hidden', 'true');
+  const svg = document.createElementNS(svgNamespace, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  const use = document.createElementNS(svgNamespace, 'use');
+  use.setAttribute('href', '#analytics-icon-' + name);
+  svg.append(use);
+  badge.append(svg);
+  return badge;
+}
+function renderBreakdown(selector, labels, counts, total) {
+  const categories = Object.entries(labels).map(([key, label]) => ({ key, label, count: counts[key] ?? 0 }));
+  categories.sort((first, second) => second.count - first.count);
+  $(selector).replaceChildren(...categories.map(({ key, label, count }) => {
+    const ratio = total ? count / total : 0;
     const row = make('div');
-    row.append(make('dt', label), make('dd', analyticsNumber.format(counts[key] ?? 0)));
+    row.className = 'analytics-row';
+    row.dataset.channel = key;
+    const heading = make('dt');
+    const name = make('span');
+    name.className = 'analytics-row-label';
+    const meter = make('progress');
+    meter.max = 1;
+    meter.value = ratio;
+    meter.setAttribute('aria-hidden', 'true');
+    name.append(make('span', label), meter);
+    heading.append(analyticsIcon(key === 'other' ? 'link' : key), name);
+    const measure = make('dd');
+    const number = make('strong', analyticsNumber.format(count));
+    number.className = 'analytics-count';
+    measure.append(number, make('small', analyticsPercent.format(ratio)));
+    row.append(heading, measure);
     return row;
   }));
 }
@@ -176,12 +208,14 @@ async function loadAnalytics() {
   results.hidden = true;
   message('#analytics-status', 'كنحمّلو الإحصائيات…');
   try {
-    const stats = await request('/admin/analytics?days=' + $('#analytics-range').value);
+    const period = $('#analytics-range input:checked').value;
+    const stats = await request('/admin/analytics?days=' + period);
     if (attempt !== analyticsFetch) return;
     $('#analytics-visitors').textContent = analyticsNumber.format(stats.visitors);
     $('#analytics-pageviews').textContent = analyticsNumber.format(stats.pageviews);
-    renderBreakdown('#analytics-sources', analyticsSources, stats.sources);
-    renderBreakdown('#analytics-connections', analyticsConnections, stats.connections);
+    renderBreakdown('#analytics-sources', analyticsSources, stats.sources, stats.pageviews);
+    renderBreakdown('#analytics-connections', analyticsConnections, stats.connections, stats.pageviews);
+    $('#analytics-connection-note').hidden = !stats.connections.unknown;
     message('#analytics-status', stats.pageviews ? '' : 'ما كايناش مشاهدات مسجّلة فهاد الفترة.');
     results.hidden = false;
   } catch {
