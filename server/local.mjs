@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ApiError, snapshotOrder } from './api.mjs';
 import { defaultSettings } from './seed.mjs';
+import { limits } from './security.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const passwordHash = (password, salt) => scryptSync(password, salt, 64).toString('hex');
@@ -36,7 +37,13 @@ export function localServices({ directory, products, email, password, deliverMai
     CREATE TABLE IF NOT EXISTS pageviews (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, source TEXT NOT NULL,
       connection TEXT NOT NULL, viewed_at INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS pageviews_viewed_at ON pageviews (viewed_at);
+    CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT, action TEXT NOT NULL, target TEXT);
   `);
+  transaction(db, () => {
+    if (!db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'idle_until')) {
+      db.exec('ALTER TABLE sessions ADD COLUMN idle_until INTEGER NOT NULL DEFAULT 0');
+    }
+  });
   const initial = { products, settings: defaultSettings, stock: products.map(product => product.image), media: {} };
   db.prepare('INSERT OR IGNORE INTO state VALUES (1, 0, ?)').run(JSON.stringify(initial));
   if (db.prepare('PRAGMA user_version').get().user_version < 1) {
@@ -60,13 +67,18 @@ export function localServices({ directory, products, email, password, deliverMai
     db.prepare('INSERT INTO account VALUES (1, ?, ?, ?)').run(email, salt, passwordHash(password, salt));
   }
   const account = () => db.prepare('SELECT * FROM account WHERE id = 1').get();
-  const session = (token, kind) => Boolean(token && db.prepare(
-    'SELECT 1 FROM sessions WHERE token = ? AND kind = ? AND expires > ?'
-  ).get(hash(token), kind, Date.now()));
+  const session = (token, kind) => {
+    if (!token) return false;
+    const now = Date.now();
+    return db.prepare('UPDATE sessions SET idle_until=? WHERE token=? AND kind=? AND expires>? AND idle_until>?')
+      .run(now + 900_000, hash(token), kind, now, now).changes === 1;
+  };
   function grant(kind, age) {
     const token = secret();
     db.prepare('DELETE FROM sessions WHERE expires <= ?').run(Date.now());
-    db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(hash(token), kind, Date.now() + age * 1000);
+    const now = Date.now();
+    db.prepare('INSERT INTO sessions (token,kind,expires,idle_until) VALUES (?,?,?,?)')
+      .run(hash(token), kind, now + age * 1000, now + 900_000);
     return { token, age, email: account().email };
   }
   const attempts = new Map();
@@ -76,9 +88,14 @@ export function localServices({ directory, products, email, password, deliverMai
     const tracker = attempts.get(key) ?? { count: 0, until: now + window };
     tracker.count++;
     attempts.set(key, tracker);
-    if (tracker.count > quantity) throw new ApiError(429, 'rate_limit');
+    if (tracker.count > quantity) throw new ApiError(429, 'rate_limit', Math.ceil((tracker.until - now) / 1000));
   }
   const repo = {
+    audit({ actor, action, target = null }) {
+      db.prepare('INSERT INTO audit (at,actor,action,target) VALUES (?,?,?,?)').run(new Date().toISOString(), actor, action, target);
+      db.exec('DELETE FROM audit WHERE id < (SELECT id FROM audit ORDER BY id DESC LIMIT 1 OFFSET 999)');
+    },
+    auditRecent() { return db.prepare('SELECT at, actor, action, target FROM audit ORDER BY id DESC LIMIT 50').all(); },
     trackView({ id, visitorKey, source, connection }) {
       const now = Date.now();
       db.prepare('DELETE FROM pageviews WHERE viewed_at < ?').run(now - 30 * 86_400_000);
@@ -98,9 +115,13 @@ export function localServices({ directory, products, email, password, deliverMai
       const row = db.prepare('SELECT version, data FROM state WHERE id = 1').get();
       return { version: row.version, state: JSON.parse(row.data) };
     },
-    writeState(version, state) {
-      return db.prepare('UPDATE state SET version=version+1, data=? WHERE id=1 AND version=?')
-        .run(JSON.stringify(state), version).changes === 1;
+    writeState(version, state, audit) {
+      return transaction(db, () => {
+        const changed = db.prepare('UPDATE state SET version=version+1, data=? WHERE id=1 AND version=?')
+          .run(JSON.stringify(state), version).changes === 1;
+        if (changed && audit) repo.audit(audit);
+        return changed;
+      });
     },
     putMedia(path, bytes) { writeFileSync(join(mediaDir, basename(path)), Buffer.from(bytes), { flag: 'wx' }); },
     removeMedia(path) { rmSync(join(mediaDir, basename(path)), { force: true }); },
@@ -140,19 +161,24 @@ export function localServices({ directory, products, email, password, deliverMai
       `).all(status, status, query, query, query, query, page * 25);
       return { orders: range.slice(0, 25).map(row => JSON.parse(row.data)), more: range.length > 25 };
     },
-    changeOrder(id, status) {
+    changeOrder(id, status, actor) {
       return transaction(db, () => {
         const saved = db.prepare('SELECT data FROM orders WHERE id=?').get(id);
         if (!saved) throw orderFailure();
         const order = { ...JSON.parse(saved.data), status, updatedAt: new Date().toISOString() };
         db.prepare('UPDATE orders SET data=? WHERE id=?').run(JSON.stringify(order), id);
+        repo.audit({ actor, action: 'order_update', target: id + ' · ' + status });
         return order;
       });
     }
   };
   const auth = {
+    loginActor(input) { return input === account().email ? input : null; },
+    guard(action) {
+      const [quantity, seconds] = limits[action];
+      limit(action, quantity, seconds * 1000);
+    },
     login(input, candidate) {
-      limit('login', 10);
       const user = account();
       const matches = timingSafeEqual(Buffer.from(passwordHash(candidate, user.salt), 'hex'), Buffer.from(user.password, 'hex'));
       if (input !== user.email || !matches) throw new ApiError(401, 'invalid_login');
@@ -161,7 +187,6 @@ export function localServices({ directory, products, email, password, deliverMai
     user(token) { return session(token, 'admin') ? { email: account().email } : null; },
     logout(token) { if (token) db.prepare('DELETE FROM sessions WHERE token=?').run(hash(token)); },
     async sendRecovery(input) {
-      limit('recovery', 8);
       if (input !== account().email) return;
       const existing = db.prepare('SELECT sent FROM recovery WHERE id=1').get();
       const now = Date.now();
@@ -181,7 +206,6 @@ export function localServices({ directory, products, email, password, deliverMai
       }
     },
     verify(input, code) {
-      limit('verify', 12);
       const active = db.prepare('SELECT * FROM recovery WHERE id=1').get();
       if (input !== account().email || !active || active.expires <= Date.now() || active.attempts >= 5)
         throw new ApiError(400, 'invalid_code');
@@ -199,10 +223,11 @@ export function localServices({ directory, products, email, password, deliverMai
       transaction(db, () => {
         db.prepare('UPDATE account SET salt=?, password=? WHERE id=1').run(salt, passwordHash(next, salt));
         db.exec('DELETE FROM sessions; DELETE FROM recovery; DELETE FROM mailbox;');
+        repo.audit({ actor: account().email, action: 'password_change' });
       });
       attempts.clear();
     },
     inbox() { return db.prepare('SELECT email, code, expires FROM mailbox WHERE expires > ?').get(Date.now()) ?? null; }
   };
-  return { repo, auth, verifyOrder: { check() { limit('orders', 25, 60_000); } }, close: () => db.close() };
+  return { repo, auth, verifyOrder: { check() {} }, close: () => db.close() };
 }

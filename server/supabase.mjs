@@ -1,4 +1,5 @@
 import { ApiError } from './api.mjs';
+import { digestKey, limits, rateKey } from './security.mjs';
 
 export function hostedServices(env) {
   const url = env.SUPABASE_URL?.replace(/\/$/, '');
@@ -8,6 +9,7 @@ export function hostedServices(env) {
   }
   const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
   const email = env.ADMIN_EMAIL.toLowerCase();
+  const actor = env.ADMIN_USER_ID;
   const recoveryLink = env.AUTH_RECOVERY_METHOD !== 'code';
   async function call(path, { method = 'GET', data, blob, key = serviceKey, token = key } = {}) {
     const headers = { apikey: key, Authorization: 'Bearer ' + token };
@@ -32,45 +34,74 @@ export function hostedServices(env) {
   const isAdmin = user => user?.id === env.ADMIN_USER_ID && user.email?.toLowerCase() === email;
   const rateLimited = response => { if (response.status === 429) throw new ApiError(429, 'rate_limit'); };
   const available = response => { if (response.status >= 500) throw new ApiError(503, 'service_unavailable'); };
-  async function recoveryGrant(response, result) {
+  const epoch = () => rpc('store_auth_epoch', { actor_id: actor });
+  const recoveryWindow = (expectedEpoch, issue = false) =>
+    rpc('store_recovery_window', { actor_id: actor, expected_epoch: expectedEpoch, issue });
+  async function recoveryGrant(response, result, expectedEpoch) {
     rateLimited(response);
     available(response);
     if (!response.ok || !isAdmin(result?.user)) throw new ApiError(400, 'invalid_code');
     const token = crypto.randomUUID();
-    await rpc('store_recovery_issue', { grant_id: token, access: result.access_token });
+    const issued = await rpc('store_recovery_grant', {
+      actor_id: actor, expected_epoch: expectedEpoch, grant_id: token, access: result.access_token
+    });
+    if (!issued) throw new ApiError(400, 'invalid_code');
     return { token, email };
   }
   const auth = {
     recoveryLink,
+    loginActor(input) { return input === email ? email : null; },
+    async guard(action, request, input) {
+      const [max_attempts, window_seconds] = limits[action];
+      const ip = (env.VERCEL ? request.headers.get('x-vercel-forwarded-for') || request.headers.get('x-forwarded-for') :
+        request.headers.get('CF-Connecting-IP'))?.trim() || 'unavailable';
+      const buckets = [action + ':ip:' + ip];
+      if (action === 'verify' && (input === undefined || input === email)) buckets.push(action + ':account:' + actor);
+      for (const bucket of buckets) {
+        const bucket_key = await rateKey(serviceKey, bucket);
+        const retry = await rpc('store_take_limit', { bucket_key, max_attempts, window_seconds });
+        if (!Number.isInteger(retry) || retry < 0) throw new ApiError(503, 'service_unavailable');
+        if (retry) throw new ApiError(429, 'rate_limit', retry);
+      }
+    },
     async login(input, password) {
       if (input !== email) throw new ApiError(401, 'invalid_login');
+      const expectedEpoch = await epoch();
       const { response, result } = await authRequest('token?grant_type=password', 'POST', { email, password });
       rateLimited(response);
       available(response);
       if (!response.ok || !isAdmin(result?.user)) throw new ApiError(401, 'invalid_login');
-      return { email, token: result.access_token, age: Math.min(result.expires_in ?? 3600, 3600) };
+      const token = crypto.randomUUID();
+      const age = Math.min(result.expires_in ?? 3600, 3600);
+      const issued = await rpc('store_session_issue', { actor_id: actor, expected_epoch: expectedEpoch,
+        token_hash: await digestKey(token), ttl: age });
+      if (!issued) throw new ApiError(401, 'invalid_login');
+      return { email, token, age };
     },
     async user(token) {
-      if (!token) return null;
-      const { response, result } = await authRequest('user', 'GET', undefined, token);
-      available(response);
-      return response.ok && isAdmin(result) ? { email } : null;
+      if (!/^[a-f0-9-]{36}$/.test(token)) return null;
+      return await rpc('store_session_use', { actor_id: actor, actor_email: email, token_hash: await digestKey(token) }) ? { email } : null;
     },
     async logout(token) {
-      if (token) await authRequest('logout?scope=local', 'POST', undefined, token);
+      if (/^[a-f0-9-]{36}$/.test(token)) {
+        await rpc('store_session_revoke', { actor_id: actor, token_hash: await digestKey(token) });
+      }
     },
     async sendRecovery(input, origin) {
       if (!recoveryLink) {
         if (input !== email) return;
+        const expectedEpoch = await epoch();
         const { response } = await authRequest('recover', 'POST', { email });
         rateLimited(response);
         if (!response.ok) throw new ApiError(503, 'service_unavailable');
+        if (!await recoveryWindow(expectedEpoch, true)) throw new ApiError(503, 'recovery_restart');
         return;
       }
       const random = crypto.getRandomValues(new Uint8Array(32));
       const base64url = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
       const verifier = base64url(random);
       if (input !== email) return verifier;
+      const expectedEpoch = await epoch();
       const redirect = new URL('/admin', origin);
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
       const { response } = await authRequest('recover?redirect_to=' + encodeURIComponent(redirect.href), 'POST', {
@@ -78,23 +109,27 @@ export function hostedServices(env) {
       });
       rateLimited(response);
       if (!response.ok) throw new ApiError(503, 'service_unavailable');
+      if (!await recoveryWindow(expectedEpoch, true)) throw new ApiError(503, 'recovery_restart');
       return verifier;
     },
     async verify(input, code) {
-      if (input !== email) throw new ApiError(400, 'invalid_code');
+      const expectedEpoch = await epoch();
+      if (input !== email || !await recoveryWindow(expectedEpoch)) throw new ApiError(400, 'invalid_code');
       const { response, result } = await authRequest('verify', 'POST', { email, token: code, type: 'recovery' });
-      return recoveryGrant(response, result);
+      return recoveryGrant(response, result, expectedEpoch);
     },
     async verifyLink(code, verifier) {
       if (!recoveryLink || !/^[\w-]{43}$/.test(verifier)) throw new ApiError(400, 'invalid_code');
+      const expectedEpoch = await epoch();
+      if (!await recoveryWindow(expectedEpoch)) throw new ApiError(400, 'invalid_code');
       const { response, result } = await authRequest('token?grant_type=pkce', 'POST', {
         auth_code: code, code_verifier: verifier
       });
-      return recoveryGrant(response, result);
+      return recoveryGrant(response, result, expectedEpoch);
     },
     async changePassword(token, password) {
       if (!/^[a-f0-9-]{36}$/.test(token)) throw new ApiError(401, 'invalid_code');
-      const access = await rpc('store_recovery_consume', { grant_id: token });
+      const access = await rpc('store_recovery_take', { actor_id: actor, grant_id: token });
       if (!access) throw new ApiError(401, 'invalid_code');
       const { response } = await authRequest('user', 'PUT', { password }, access);
       if (!response.ok) throw new ApiError(503, 'recovery_restart');
@@ -107,10 +142,17 @@ export function hostedServices(env) {
     trackView: ({ id, visitorKey, source, connection }) =>
       rpc('store_track_view', { view_id: id, visitor_key: visitorKey, source_key: source, connection_key: connection }),
     analytics: days => rpc('store_analytics', { day_count: days }),
-    writeState: (version, state) => rpc('store_write', { expected_version: version, new_data: state }),
+    writeState: (version, state, audit) => rpc(audit ? 'store_write_audited' : 'store_write', {
+      expected_version: version, new_data: state,
+      ...(audit && { actor_name: audit.actor, action_name: audit.action, target_id: audit.target })
+    }),
+    audit: ({ actor, action, target = null }) => rpc('store_audit_event', {
+      actor_name: actor, action_name: action, target_id: target
+    }),
+    auditRecent: () => rpc('store_audit_recent', {}),
     createOrder: order => rpc('store_order_create', { details: order }),
     orders: ({ status, query, page }) => rpc('store_order_list', { desired_status: status, search_text: query, page_number: page }),
-    changeOrder: (id, status) => rpc('store_order_status', { order_id: id, next_status: status }),
+    changeOrder: (id, status, actor) => rpc('store_order_status_audited', { order_id: id, next_status: status, actor_name: actor }),
     async putMedia(path, blob) {
       const { response } = await call('/storage/v1/object/store-images/' + objectKey(path), { method: 'POST', blob });
       if (!response.ok) throw new ApiError(503, 'upload_failed');

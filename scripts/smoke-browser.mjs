@@ -47,6 +47,12 @@ try {
   }
   const errors = [];
   for (const page of [admin,customer]) page.on('pageerror', error => errors.push(error.message));
+  for (const page of [admin,customer]) await page.addInitScript(() => {
+    window.policyViolations = [];
+    document.addEventListener('securitypolicyviolation', event => {
+      window.policyViolations.push(event.violatedDirective + ': ' + event.blockedURI);
+    });
+  });
   async function checkPasswordToggle(id, value) {
     const field = admin.locator('#' + id);
     const toggle = admin.locator(`[aria-controls="${id}"]`);
@@ -215,7 +221,8 @@ try {
   await admin.locator('#new-product').click();
   assert.equal(await admin.locator('#product-form [name=category] option').count(),15);
   await admin.locator('#product-form [name=category]').selectOption('shirts');
-  await admin.locator('#product-form [name=name]').fill('سترة تجريبية');
+  const productTitle = 'سترة تجريبية <img data-security-fixture>';
+  await admin.locator('#product-form [name=name]').fill(productTitle);
   await admin.locator('#product-form [name=fr]').fill('Veste de test');
   await admin.locator('#pick-photos').setInputFiles([
     { name:'camera-photo.png',mimeType:'image/png',buffer:picture },
@@ -230,17 +237,20 @@ try {
     throw error;
   });
   const uploads = await admin.evaluate(() => window.testUploads);
+  assert.equal(await admin.locator('[data-security-fixture]').count(),0);
   assert.equal(uploads.length,2);
   for (const data of uploads) {
     assert.ok(data && data.length <= 350_000);
     assert.ok(readWebp(Uint8Array.from(data).buffer));
   }
   const { products } = await (await customer.request.get(origin + '/api/catalog')).json();
-  const item = products.find(product => product.name === 'سترة تجريبية');
+  const item = products.find(product => product.name === productTitle);
   assert.equal(item.images.length,2);
   assert.equal(item.category,'shirts');
   await customer.goto(origin + '/product.html?id=' + item.photo);
   await customer.locator('.product-gallery button').nth(1).click();
+  assert.equal(await customer.locator('#product-name').textContent(),productTitle);
+  assert.equal(await customer.locator('[data-security-fixture]').count(),0);
   assert.equal(await customer.locator('.product-main-image').getAttribute('src'),item.images[1]);
   await customer.locator('.product-add-cart').click();
   await customer.locator('.order-form [name=name]').fill('Test Customer');
@@ -331,6 +341,12 @@ try {
   await admin.locator('#login [name=password]').fill(next);
   await admin.locator('#login .primary').click();
   await admin.locator('#dashboard').waitFor();
+  await admin.locator('[data-panel=audit]').click();
+  await admin.locator('#audit-entries').getByText('دخول ناجح').first().waitFor();
+  await admin.locator('#audit-entries').getByText('تبدّلات كلمة السر').waitFor();
+  await admin.locator('#audit-entries').getByText('تزاد منتج').waitFor();
+  assert.deepEqual(await admin.evaluate(() => window.policyViolations),[]);
+  assert.deepEqual(await customer.evaluate(() => window.policyViolations),[]);
   assert.deepEqual(errors,[]);
   console.log('Browser checks passed: admin, large photo compression, gallery, failed replacement, order receipt, statuses, contact settings, Arabic/French, email code.');
 } finally {

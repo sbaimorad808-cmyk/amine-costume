@@ -66,7 +66,11 @@ async function request(path, options = {}) {
       if ($('#editor').open) $('#editor').close();
       showAuth('#login', errors.unauthorized);
     }
-    const error = new Error(errors[result.error] || 'وقع مشكل أثناء الحفظ. عاود المحاولة.');
+    const retry = Number(response.headers.get('Retry-After'));
+    const detail = result.error === 'rate_limit' && Number.isInteger(retry) && retry > 0
+      ? 'محاولات كثيرة. تسنّى حوالي ' + Math.ceil(retry / 60) + ' دقيقة وعاود.'
+      : errors[result.error];
+    const error = new Error(detail || 'وقع مشكل أثناء الحفظ. عاود المحاولة.');
     error.code = result.error;
     throw error;
   }
@@ -115,7 +119,42 @@ function selectPanel(name) {
   }
   if (name === 'orders') loadOrders();
   if (name === 'analytics') loadAnalytics();
+  if (name === 'audit') loadAudit();
 }
+const auditLabels = {
+  login_success:'دخول ناجح', login_failure:'محاولة دخول فاشلة', password_change:'تبدّلات كلمة السر',
+  product_create:'تزاد منتج', product_update:'تعدّل منتج', product_delete:'تحيّد منتج',
+  settings_update:'تبدّلات إعدادات المتجر', order_update:'تبدّلات حالة طلب'
+};
+const auditDate = new Intl.DateTimeFormat('ar-MA', {
+  dateStyle:'medium', timeStyle:'short', timeZone:'Africa/Casablanca'
+});
+async function loadAudit() {
+  const refresh = $('#refresh-audit');
+  if (refresh.disabled) return;
+  refresh.disabled = true;
+  message('#audit-status', 'كنحمّلو سجلّ النشاط…');
+  const list = $('#audit-entries');
+  list.replaceChildren();
+  try {
+    const entries = await request('/admin/audit');
+    for (const entry of entries) {
+      const row = make('li');
+      const time = make('time', auditDate.format(new Date(entry.at)));
+      time.dateTime = entry.at;
+      const actor = make('bdi', entry.actor ?? 'حساب غير معروف');
+      row.append(make('strong', auditLabels[entry.action] ?? 'نشاط إداري'), actor, time);
+      if (entry.target) row.append(make('small', entry.target));
+      list.append(row);
+    }
+    message('#audit-status', entries.length ? '' : 'ما تسجّل حتى نشاط باقي.');
+  } catch (error) {
+    message('#audit-status', error.message, true);
+  } finally {
+    refresh.disabled = false;
+  }
+}
+$('#refresh-audit').addEventListener('click', loadAudit);
 const analyticsSources = {
   instagram:'إنستغرام', facebook:'فيسبوك', tiktok:'تيك توك', whatsapp:'واتساب',
   search:'محركات البحث', other:'روابط أخرى', direct:'مباشر أو بلا مصدر ظاهر'
@@ -201,7 +240,7 @@ bindForm('#send-code', '#auth-status', async form => {
     await sendRecovery();
   } catch (error) {
     if (error.code === 'rate_limit') {
-      throw new Error('وصلتي لحدّ الإرسال. إلا وصلك كود، اضغط «عندي كود».');
+      throw new Error('وصلتي لحدّ الإرسال. ' + error.message + ' إلا وصلك كود، اضغط «عندي كود».');
     }
     throw error;
   } finally {

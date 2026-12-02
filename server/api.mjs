@@ -1,5 +1,6 @@
 import '../assets/js/categories.js';
 import { imageLimit, readWebp } from './webp.mjs';
+import { digestKey } from './security.mjs';
 
 export const statuses = ['new', 'contacted', 'confirmed', 'completed', 'cancelled'];
 const categories = new Set(globalThis.amineCategories.map(([id]) => id));
@@ -11,14 +12,15 @@ const trafficSources = new Set(['instagram', 'facebook', 'tiktok', 'whatsapp', '
 const connectionTypes = new Set(['wifi', 'cellular', 'ethernet', 'other', 'unknown']);
 
 export class ApiError extends Error {
-  constructor(status, code) {
+  constructor(status, code, retryAfter) {
     super(code);
     this.status = status;
     this.code = code;
+    this.retryAfter = retryAfter;
   }
 }
 const reject = (status, code) => { throw new ApiError(status, code); };
-const trim = (value, max) => typeof value === 'string' && value.trim().length <= max ? value.trim() : '';
+const trim = (value, max) => typeof value === 'string' && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : '';
 export function phoneNumber(input) {
   let value = trim(input, 40).replace(/[\s().-]/g, '')
     .replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 0x660))
@@ -78,11 +80,11 @@ async function body(request) {
 function sameOrigin(request) {
   if (request.headers.get('Origin') !== new URL(request.url).origin) reject(403, 'invalid_origin');
 }
-async function edit(repo, change) {
+async function edit(repo, change, audit) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const { version, state } = await repo.readState();
     const result = change(state);
-    if (await repo.writeState(version, state)) return result;
+    if (await repo.writeState(version, state, audit)) return result;
   }
   reject(409, 'retry');
 }
@@ -104,15 +106,16 @@ function createProduct(state, data, id) {
 function createSettings(state, data) {
   const phone = phoneNumber(data.phone);
   const heroImage = data.heroImage ?? null;
-  const heroProduct = data.heroProduct || null;
-  if (!phone || (heroImage && !validImage(state, heroImage)) ||
-      (heroProduct && !state.products.some(product => product.photo === heroProduct))) reject(400, 'invalid_settings');
+  const heroProduct = data.heroProduct === '' ? null : data.heroProduct ?? null;
+  if (!phone || (heroImage !== null && !validImage(state, heroImage)) ||
+      (heroProduct !== null && (typeof heroProduct !== 'string' || !productId.test(heroProduct) ||
+        !state.products.some(product => product.photo === heroProduct)))) reject(400, 'invalid_settings');
   return { phone, heroImage, heroProduct };
 }
 function orderData(data) {
   const name = trim(data.name, 100);
   const phone = phoneNumber(data.phone);
-  if (!name || !phone || !requestId.test(data.requestId ?? '') ||
+  if (!name || !phone || typeof data.requestId !== 'string' || !requestId.test(data.requestId) ||
       !Array.isArray(data.items) || !data.items.length || data.items.length > 30) reject(400, 'invalid_order');
   const seen = new Set();
   const items = data.items.map(item => {
@@ -174,36 +177,48 @@ export function createApi(repo, auth, verifyOrder) {
       }
       if (path === '/api/analytics' && method === 'POST') {
         if (!adminSession && request.headers.get('Sec-GPC') !== '1' && request.headers.get('DNT') !== '1') {
+          await auth.guard('analytics', request);
           const { id, visitor, source, connection } = await body(request);
           if (typeof id !== 'string' || !requestId.test(id) || typeof visitor !== 'string' ||
               !requestId.test(visitor) || !trafficSources.has(source) || !connectionTypes.has(connection)) {
             reject(400, 'invalid_request');
           }
-          const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(visitor));
-          const visitorKey = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+          const visitorKey = await digestKey(visitor);
           await repo.trackView({ id, visitorKey, source, connection });
         }
         return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
       }
       if (path === '/api/orders' && method === 'POST') {
+        await auth.guard('orders', request);
         const data = await body(request);
         const order = orderData(data);
         await verifyOrder.check(data.challenge, request);
         return payload(await repo.createOrder(order), 201);
       }
       if (path === '/api/auth/login' && method === 'POST') {
+        await auth.guard('login', request);
         const data = await body(request);
-        const session = await auth.login(trim(data.email, 254).toLowerCase(), trim(data.password, 128));
+        const email = trim(data.email, 254).toLowerCase();
+        let session;
+        try {
+          session = await auth.login(email, trim(data.password, 128));
+        } catch (error) {
+          if (error.code === 'invalid_login') await repo.audit({ actor: auth.loginActor(email), action: 'login_failure' });
+          throw error;
+        }
+        await repo.audit({ actor: session.email, action: 'login_success' });
         const response = setCookie(payload({ email: session.email }), request, 'amine_session', session.token, session.age);
         return setCookie(response, request, 'amine_recovery', '', 0);
       }
       if (path === '/api/auth/recovery' && method === 'POST') {
+        await auth.guard('recovery', request);
         const data = await body(request);
         const verifier = await auth.sendRecovery(trim(data.email, 254).toLowerCase(), url.origin);
         const response = payload({ ok: true, delivery: auth.recoveryLink ? 'link' : 'code' });
         return verifier ? setCookie(response, request, 'amine_verifier', verifier, 600) : response;
       }
       if (path === '/api/auth/recovery-link' && method === 'POST') {
+        await auth.guard('verify', request);
         const data = await body(request);
         if (!auth.verifyLink || typeof data.code !== 'string' || !requestId.test(data.code)) reject(400, 'invalid_code');
         const recovery = await auth.verifyLink(data.code, cookie(request, 'amine_verifier'));
@@ -213,8 +228,10 @@ export function createApi(repo, auth, verifyOrder) {
       }
       if (path === '/api/auth/verify' && method === 'POST') {
         const data = await body(request);
-        if (!/^\d{6}$/.test(data.code ?? '')) reject(400, 'invalid_code');
-        const recovery = await auth.verify(trim(data.email, 254).toLowerCase(), data.code);
+        const email = trim(data.email, 254).toLowerCase();
+        await auth.guard('verify', request, email);
+        if (typeof data.code !== 'string' || !/^\d{6}$/.test(data.code)) reject(400, 'invalid_code');
+        const recovery = await auth.verify(email, data.code);
         const response = setCookie(payload({ ok: true }), request, 'amine_recovery', recovery.token, 600);
         return setCookie(response, request, 'amine_session', '', 0);
       }
@@ -234,6 +251,7 @@ export function createApi(repo, auth, verifyOrder) {
       if (!path.startsWith('/api/admin/')) reject(404, 'not_found');
       const user = await auth.user(adminSession);
       if (!user) reject(401, 'unauthorized');
+      if (path === '/api/admin/audit' && method === 'GET') return payload(await repo.auditRecent());
       if (path === '/api/admin/analytics' && method === 'GET') {
         const days = Number(url.searchParams.get('days') ?? 7);
         if (![1, 7, 30].includes(days)) reject(400, 'invalid_request');
@@ -255,11 +273,11 @@ export function createApi(repo, auth, verifyOrder) {
           const created = createProduct(state, data, id);
           state.products.push(created);
           return created;
-        });
+        }, { actor: user.email, action: 'product_create', target: id });
         return payload(product, 201);
       }
       const productMatch = path.match(/^\/api\/admin\/products\/([a-z0-9-]+)$/);
-      if (productMatch && ['PUT', 'DELETE'].includes(method)) {
+      if (productMatch && productId.test(productMatch[1]) && ['PUT', 'DELETE'].includes(method)) {
         const id = productMatch[1];
         const data = method === 'PUT' ? await body(request) : null;
         const updated = await edit(repo, state => {
@@ -273,7 +291,7 @@ export function createApi(repo, auth, verifyOrder) {
           const product = createProduct(state, data, id);
           state.products[index] = product;
           return product;
-        });
+        }, { actor: user.email, action: method === 'DELETE' ? 'product_delete' : 'product_update', target: id });
         return payload(updated);
       }
       if (path === '/api/admin/settings' && method === 'PUT') {
@@ -281,7 +299,7 @@ export function createApi(repo, auth, verifyOrder) {
         return payload(await edit(repo, state => {
           state.settings = createSettings(state, data);
           return state.settings;
-        }));
+        }, { actor: user.email, action: 'settings_update', target: null }));
       }
       if (path === '/api/admin/orders' && method === 'GET') {
         const status = url.searchParams.get('status') || null;
@@ -295,11 +313,15 @@ export function createApi(repo, auth, verifyOrder) {
       if (orderMatch && method === 'PATCH' && requestId.test(orderMatch[1])) {
         const data = await body(request);
         if (!statuses.includes(data.status)) reject(400, 'invalid_status');
-        return payload(await repo.changeOrder(orderMatch[1], data.status));
+        return payload(await repo.changeOrder(orderMatch[1], data.status, user.email));
       }
       reject(404, 'not_found');
     } catch (error) {
-      if (error instanceof ApiError) return payload({ error: error.code }, error.status);
+      if (error instanceof ApiError) {
+        const response = payload({ error: error.code }, error.status);
+        if (error.retryAfter) response.headers.set('Retry-After', String(error.retryAfter));
+        return response;
+      }
       console.error('AMINE API operation failed', error?.code || error?.name);
       return payload({ error: 'server_error' }, 500);
     }

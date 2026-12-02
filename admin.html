@@ -70,6 +70,7 @@
       <button type="button" data-panel="products" aria-pressed="true">المنتجات</button>
       <button type="button" data-panel="orders" aria-pressed="false">الطلبات</button>
       <button type="button" data-panel="analytics" aria-pressed="false">إحصائيات الزيارات</button>
+      <button type="button" data-panel="audit" aria-pressed="false">سجلّ النشاط</button>
       <button type="button" data-panel="settings" aria-pressed="false">إعدادات المتجر</button>
       <button type="button" data-panel="security" aria-pressed="false">كلمة السر</button>
     </nav>
@@ -117,6 +118,14 @@
           </section>
         </div>
       </div>
+    </section>
+    <section id="audit" class="panel" aria-labelledby="audit-title" hidden>
+      <div class="section-heading">
+        <h2 id="audit-title">سجلّ النشاط</h2>
+        <button id="refresh-audit" type="button">تحديث</button>
+      </div>
+      <p id="audit-status" class="status" role="status"></p>
+      <ul id="audit-entries" class="audit-entries"></ul>
     </section>
     <section id="settings" class="panel" aria-labelledby="settings-title" hidden>
       <h2 id="settings-title">إعدادات المتجر</h2>
