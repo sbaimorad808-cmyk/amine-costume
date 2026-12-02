@@ -198,13 +198,19 @@ body, [data-theme=dark] body {background:var(--paper);color:var(--ink)}
 }
 [lang=ar] .product-card h2 {font-family:Cairo,Tahoma,Arial,sans-serif;font-weight:800}
 .product-card .price-note {margin:0 0 10px;color:var(--ink);font-size:13px;font-weight:700}
-.card-actions { margin-top:auto; display:grid; gap:6px }
-.product-card .add-cart { padding:8px 5px; border-radius:4px; min-height:44px; line-height:1.25 }
+.card-actions {
+  margin-top:auto;display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);gap:6px;
+}
+.product-card .card-actions > * {
+  min-width:0;min-height:44px;padding:5px 3px;font-size:clamp(11px,1.8vw,13px);
+  line-height:1.25;text-align:center;white-space:normal;overflow-wrap:anywhere;
+}
+.product-card .add-cart { border-radius:4px }
 .product-card .add-cart:hover { filter:brightness(1.12) }
 .card-details {
   display:flex; justify-content:center; align-items:center; gap:.45em;
-  min-height:38px; padding:5px; color:var(--ink);
-  border:1px solid var(--rule); border-radius:4px; font-size:13px;
+  color:var(--ink);
+  border:1px solid var(--rule); border-radius:4px;
 }
 .card-details:hover {color:var(--accent); border-color:var(--accent)}
 [dir=rtl] .card-arrow {transform:scaleX(-1)}
@@ -213,6 +219,8 @@ body, [data-theme=dark] body {background:var(--paper);color:var(--ink)}
 }
 @media(max-width:760px) {
   #collection .grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .product-card .add-cart::before {display:none}
+  .card-arrow {display:none}
 }
 
 .campaign.hero.campaign-text-only{grid-template-columns:1fr;min-height:clamp(340px,48vw,560px)}

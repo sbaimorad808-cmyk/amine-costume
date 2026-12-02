@@ -34,6 +34,17 @@ try {
   admin.setDefaultTimeout(7500);
   const customer = await browser.newPage({ viewport:{width:390,height:844}, reducedMotion:'reduce' });
   customer.setDefaultTimeout(7500);
+  async function checkCardActions() {
+    const row = customer.locator('.card-actions').first();
+    const { rowWidth, cart, details } = await row.evaluate(element => {
+      const size = selector => { const {top, bottom, width, height} = element.querySelector(selector).getBoundingClientRect(); return {top,bottom,width,height}; };
+      return { rowWidth:element.getBoundingClientRect().width, cart:size('.add-cart'), details:size('.card-details') };
+    });
+    assert.equal(cart.top,details.top);
+    assert.equal(cart.bottom,details.bottom);
+    assert.ok(cart.width + details.width <= rowWidth);
+    assert.ok(cart.height>=44 && details.height>=44);
+  }
   const errors = [];
   for (const page of [admin,customer]) page.on('pageerror', error => errors.push(error.message));
   await admin.goto(origin + '/admin');
@@ -56,6 +67,7 @@ try {
   await customer.locator('.product-card').first().waitFor();
   assert.equal(await customer.locator('.catalog-loading').isVisible(),false);
   assert.equal(await customer.locator('.catalog-skeleton').count(),0);
+  await checkCardActions();
   assert.equal(await customer.locator('.grid').getAttribute('aria-busy'),null);
   assert.equal(await customer.locator('.product-card').count(),4);
   assert.equal(await customer.locator('.filters button').count(),5);
@@ -75,6 +87,13 @@ try {
   assert.equal(await customer.locator('.hero').count(),0);
   assert.equal(await customer.locator('.collection-view-all').count(),0);
   assert.equal(await customer.locator('.filters button').count(),16);
+  await customer.setViewportSize({width:320,height:844});
+  await customer.locator('.language-picker summary').click();
+  await customer.getByRole('button',{name:'Français'}).click();
+  await checkCardActions();
+  await customer.locator('.language-picker summary').click();
+  await customer.locator('.language-options [data-lang=ar]').click();
+  await customer.setViewportSize({width:390,height:844});
   await customer.locator('[data-category=all]').click();
   assert.equal(await customer.locator('.product-card').count(),21);
   await customer.locator('[data-category=jackets]').click();
