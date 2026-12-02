@@ -46,6 +46,7 @@ let editing = null;
 let hero = null;
 let orderPage = 0;
 let orderFetch = 0;
+let analyticsFetch = 0;
 let orderFilters = { q: '', status: '' };
 let editorBusy = false;
 let settingsBusy = false;
@@ -113,7 +114,42 @@ function selectPanel(name) {
     tab.setAttribute('aria-pressed', String(tab.dataset.panel === name));
   }
   if (name === 'orders') loadOrders();
+  if (name === 'analytics') loadAnalytics();
 }
+const analyticsSources = {
+  instagram:'إنستغرام', facebook:'فيسبوك', tiktok:'تيك توك', whatsapp:'واتساب',
+  search:'محركات البحث', other:'روابط أخرى', direct:'مباشر أو بلا مصدر ظاهر'
+};
+const analyticsConnections = {
+  wifi:'واي فاي', cellular:'بيانات الهاتف', ethernet:'اتصال سلكي', other:'اتصال آخر', unknown:'غير معروف'
+};
+const analyticsNumber = new Intl.NumberFormat('ar-MA');
+function renderBreakdown(selector, labels, counts) {
+  $(selector).replaceChildren(...Object.entries(labels).map(([key, label]) => {
+    const row = make('div');
+    row.append(make('dt', label), make('dd', analyticsNumber.format(counts[key] ?? 0)));
+    return row;
+  }));
+}
+async function loadAnalytics() {
+  const attempt = ++analyticsFetch;
+  const results = $('#analytics-results');
+  results.hidden = true;
+  message('#analytics-status', 'كنحمّلو الإحصائيات…');
+  try {
+    const stats = await request('/admin/analytics?days=' + $('#analytics-range').value);
+    if (attempt !== analyticsFetch) return;
+    $('#analytics-visitors').textContent = analyticsNumber.format(stats.visitors);
+    $('#analytics-pageviews').textContent = analyticsNumber.format(stats.pageviews);
+    renderBreakdown('#analytics-sources', analyticsSources, stats.sources);
+    renderBreakdown('#analytics-connections', analyticsConnections, stats.connections);
+    message('#analytics-status', stats.pageviews ? '' : 'ما كايناش مشاهدات مسجّلة فهاد الفترة.');
+    results.hidden = false;
+  } catch {
+    if (attempt === analyticsFetch) message('#analytics-status', 'تعذّر تحميل الإحصائيات. عاود فتح القسم.', true);
+  }
+}
+$('#analytics-range').addEventListener('change', loadAnalytics);
 async function openDashboard() {
   state = await request('/admin/state');
   $('#auth').hidden = true;

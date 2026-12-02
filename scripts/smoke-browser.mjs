@@ -82,6 +82,23 @@ try {
   await adminProductSearch.clear();
   await adminCategory.selectOption('');
   assert.equal(await admin.locator('#product-list li').count(),21);
+  await customer.addInitScript(() => {
+    Object.defineProperty(navigator, 'connection', { configurable:true, value:{ type:'wifi' } });
+  });
+  const firstAnalytics = customer.waitForResponse(response => response.url().endsWith('/api/analytics'));
+  await customer.goto(origin + '/?utm_source=instagram');
+  assert.equal((await firstAnalytics).status(),204);
+  const refreshedAnalytics = customer.waitForResponse(response => response.url().endsWith('/api/analytics'));
+  await customer.reload();
+  assert.equal((await refreshedAnalytics).status(),204);
+  assert.equal((await customer.request.get(origin + '/api/admin/analytics')).status(),401);
+  await admin.locator('[data-panel=analytics]').click();
+  await admin.locator('#analytics-results').waitFor();
+  assert.equal(await admin.locator('#analytics-visitors').textContent(),'1');
+  assert.equal(await admin.locator('#analytics-pageviews').textContent(),'2');
+  assert.equal(await admin.locator('#analytics-sources div').filter({ hasText:'إنستغرام' }).locator('dd').textContent(),'2');
+  assert.equal(await admin.locator('#analytics-connections div').filter({ hasText:'واي فاي' }).locator('dd').textContent(),'2');
+  await admin.locator('[data-panel=products]').click();
   let releaseCatalog;
   const catalogGate = new Promise(resolve => { releaseCatalog = resolve; });
   await customer.route('**/api/catalog', async route => {

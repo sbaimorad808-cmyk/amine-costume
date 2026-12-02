@@ -87,6 +87,10 @@ body, [data-theme=dark] body {background:var(--paper);color:var(--ink)}
   border-block-start:2px solid #8d4c59;
 }
 .footer-inner {width:min(100%,1240px);margin-inline:auto}
+.analytics-privacy {margin-block-start:1rem;font-size:.85rem}
+.analytics-privacy summary {cursor:pointer;width:fit-content}
+.analytics-privacy p {margin:.5rem 0}
+.analytics-privacy label {display:inline-flex;align-items:center;gap:.4rem}
 .footer-main {
   display:grid;
   grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);

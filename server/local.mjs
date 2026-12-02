@@ -33,6 +33,9 @@ export function localServices({ directory, products, email, password, deliverMai
     CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, kind TEXT NOT NULL, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS recovery (id INTEGER PRIMARY KEY, code_hash TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL, sent INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS mailbox (id INTEGER PRIMARY KEY, email TEXT NOT NULL, code TEXT NOT NULL, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS pageviews (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, source TEXT NOT NULL,
+      connection TEXT NOT NULL, viewed_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS pageviews_viewed_at ON pageviews (viewed_at);
   `);
   const initial = { products, settings: defaultSettings, stock: products.map(product => product.image), media: {} };
   db.prepare('INSERT OR IGNORE INTO state VALUES (1, 0, ?)').run(JSON.stringify(initial));
@@ -76,6 +79,21 @@ export function localServices({ directory, products, email, password, deliverMai
     if (tracker.count > quantity) throw new ApiError(429, 'rate_limit');
   }
   const repo = {
+    trackView({ id, visitorKey, source, connection }) {
+      const now = Date.now();
+      db.prepare('DELETE FROM pageviews WHERE viewed_at < ?').run(now - 30 * 86_400_000);
+      db.prepare('INSERT OR IGNORE INTO pageviews VALUES (?,?,?,?,?)').run(id, visitorKey, source, connection, now);
+    },
+    analytics(days) {
+      const since = Date.now() - days * 86_400_000;
+      const { visitors, pageviews } = db.prepare(
+        'SELECT count(DISTINCT visitor) AS visitors, count(*) AS pageviews FROM pageviews WHERE viewed_at >= ?'
+      ).get(since);
+      const sources = db.prepare('SELECT source, count(*) AS total FROM pageviews WHERE viewed_at >= ? GROUP BY source').all(since);
+      const connections = db.prepare('SELECT connection, count(*) AS total FROM pageviews WHERE viewed_at >= ? GROUP BY connection').all(since);
+      return { visitors, pageviews, sources: Object.fromEntries(sources.map(row => [row.source, row.total])),
+        connections: Object.fromEntries(connections.map(row => [row.connection, row.total])) };
+    },
     readState() {
       const row = db.prepare('SELECT version, data FROM state WHERE id = 1').get();
       return { version: row.version, state: JSON.parse(row.data) };

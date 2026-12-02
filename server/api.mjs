@@ -7,6 +7,8 @@ const productId = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const requestId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const uploadId = /^\/media\/[a-f0-9-]{36}\.webp$/;
 const maxAge = 24 * 60 * 60 * 1000;
+const trafficSources = new Set(['instagram', 'facebook', 'tiktok', 'whatsapp', 'search', 'other', 'direct']);
+const connectionTypes = new Set(['wifi', 'cellular', 'ethernet', 'other', 'unknown']);
 
 export class ApiError extends Error {
   constructor(status, code) {
@@ -170,6 +172,19 @@ export function createApi(repo, auth, verifyOrder) {
         const { state } = await repo.readState();
         return payload({ products: listPublic(state), settings: state.settings, challenge: verifyOrder.siteKey || null, checkout: verifyOrder.available !== false });
       }
+      if (path === '/api/analytics' && method === 'POST') {
+        if (!adminSession && request.headers.get('Sec-GPC') !== '1' && request.headers.get('DNT') !== '1') {
+          const { id, visitor, source, connection } = await body(request);
+          if (typeof id !== 'string' || !requestId.test(id) || typeof visitor !== 'string' ||
+              !requestId.test(visitor) || !trafficSources.has(source) || !connectionTypes.has(connection)) {
+            reject(400, 'invalid_request');
+          }
+          const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(visitor));
+          const visitorKey = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+          await repo.trackView({ id, visitorKey, source, connection });
+        }
+        return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+      }
       if (path === '/api/orders' && method === 'POST') {
         const data = await body(request);
         const order = orderData(data);
@@ -219,6 +234,11 @@ export function createApi(repo, auth, verifyOrder) {
       if (!path.startsWith('/api/admin/')) reject(404, 'not_found');
       const user = await auth.user(adminSession);
       if (!user) reject(401, 'unauthorized');
+      if (path === '/api/admin/analytics' && method === 'GET') {
+        const days = Number(url.searchParams.get('days') ?? 7);
+        if (![1, 7, 30].includes(days)) reject(400, 'invalid_request');
+        return payload(await repo.analytics(days));
+      }
       if (path === '/api/admin/state' && method === 'GET') {
         const { state } = await repo.readState();
         return payload({ email: user.email, products: state.products, settings: state.settings });

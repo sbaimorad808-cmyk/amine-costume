@@ -184,15 +184,25 @@ test('hosted SQL migration, private roles, atomic order snapshots and one-time g
     await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
       CREATE SCHEMA storage; CREATE TABLE storage.buckets (id text primary key, name text, public bool,
         file_size_limit integer, allowed_mime_types text[]);`);
-    for (const file of ['202612010001_store.sql','202612010002_seed.sql','202612010003_categories.sql']) {
+    for (const file of ['202612010001_store.sql','202612010002_seed.sql','202612010003_categories.sql','202612020004_analytics.sql']) {
       await db.exec(await readFile('supabase/migrations/' + file, 'utf8'));
     }
     await db.exec('SET ROLE anon');
     await assert.rejects(db.query('SELECT public.store_read()'), /permission denied/);
     await assert.rejects(db.query('SELECT * FROM private.store_orders'), /permission denied/);
+    await assert.rejects(db.query('SELECT public.store_analytics(7)'), /permission denied/);
+    await assert.rejects(db.query("SELECT public.store_track_view(gen_random_uuid(),repeat('a',64),'direct','unknown')"), /permission denied/);
     await db.exec('SET ROLE authenticated');
     await assert.rejects(db.query('SELECT public.store_order_list(null,\'\',0)'), /permission denied/);
     await db.exec('SET ROLE service_role');
+    const firstView = requestId();
+    await db.query('SELECT public.store_track_view($1,$2,$3,$4)', [firstView, 'a'.repeat(64), 'instagram', 'wifi']);
+    await db.query('SELECT public.store_track_view($1,$2,$3,$4)', [firstView, 'a'.repeat(64), 'instagram', 'wifi']);
+    await db.query('SELECT public.store_track_view($1,$2,$3,$4)', [requestId(), 'a'.repeat(64), 'instagram', 'wifi']);
+    await db.query('SELECT public.store_track_view($1,$2,$3,$4)', [requestId(), 'b'.repeat(64), 'facebook', 'unknown']);
+    const analytics = (await db.query('SELECT public.store_analytics(7) AS value')).rows[0].value;
+    assert.deepEqual(analytics, { visitors:2, pageviews:3, sources:{ instagram:2, facebook:1 },
+      connections:{ wifi:2, unknown:1 } });
     const { rows:[{ value }] } = await db.query('SELECT public.store_read() AS value');
     assert.equal(value.state.products.length, 21);
     assert.equal(value.state.products.filter(item => item.category === 'jackets').length, 4);

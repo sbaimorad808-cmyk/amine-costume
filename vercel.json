@@ -17,6 +17,10 @@
       "destination": "/api/amine?__route=api/orders"
     },
     {
+      "source": "/api/analytics",
+      "destination": "/api/amine?__route=api/analytics"
+    },
+    {
       "source": "/api/auth/:path*",
       "destination": "/api/amine?__route=api/auth/:path*"
     },

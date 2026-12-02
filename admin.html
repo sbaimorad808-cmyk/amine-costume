@@ -69,6 +69,7 @@
     <nav class="admin-nav" aria-label="أقسام لوحة الإدارة">
       <button type="button" data-panel="products" aria-pressed="true">المنتجات</button>
       <button type="button" data-panel="orders" aria-pressed="false">الطلبات</button>
+      <button type="button" data-panel="analytics" aria-pressed="false">إحصائيات الزيارات</button>
       <button type="button" data-panel="settings" aria-pressed="false">إعدادات المتجر</button>
       <button type="button" data-panel="security" aria-pressed="false">كلمة السر</button>
     </nav>
@@ -91,6 +92,31 @@
       </form>
       <div id="order-list"></div>
       <div class="pagination"><button id="previous-orders" type="button" disabled>السابق</button><button id="next-orders" type="button" disabled>التالي</button></div>
+    </section>
+    <section id="analytics" class="panel" aria-labelledby="analytics-title" hidden>
+      <div class="section-heading">
+        <h2 id="analytics-title">إحصائيات الزيارات</h2>
+        <label>الفترة<select id="analytics-range">
+          <option value="1">آخر 24 ساعة</option><option value="7" selected>آخر 7 أيام</option><option value="30">آخر 30 يوم</option>
+        </select></label>
+      </div>
+      <p id="analytics-status" class="status" role="status"></p>
+      <div id="analytics-results" hidden>
+        <dl class="grid-two analytics-totals">
+          <div><dt>الزوار حسب المتصفح</dt><dd id="analytics-visitors">0</dd></div>
+          <div><dt>مشاهدات الصفحات</dt><dd id="analytics-pageviews">0</dd></div>
+        </dl>
+        <div class="grid-two">
+          <section aria-labelledby="source-title">
+            <h3 id="source-title">المشاهدات حسب المصدر</h3>
+            <dl id="analytics-sources" class="analytics-breakdown"></dl>
+          </section>
+          <section aria-labelledby="connection-title">
+            <h3 id="connection-title">المشاهدات حسب نوع الاتصال</h3>
+            <dl id="analytics-connections" class="analytics-breakdown"></dl>
+          </section>
+        </div>
+      </div>
     </section>
     <section id="settings" class="panel" aria-labelledby="settings-title" hidden>
       <h2 id="settings-title">إعدادات المتجر</h2>

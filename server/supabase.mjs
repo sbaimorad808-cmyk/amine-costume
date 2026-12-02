@@ -104,6 +104,9 @@ export function hostedServices(env) {
   const objectKey = path => path.slice('/media/'.length);
   const repo = {
     readState: () => rpc('store_read', {}),
+    trackView: ({ id, visitorKey, source, connection }) =>
+      rpc('store_track_view', { view_id: id, visitor_key: visitorKey, source_key: source, connection_key: connection }),
+    analytics: days => rpc('store_analytics', { day_count: days }),
     writeState: (version, state) => rpc('store_write', { expected_version: version, new_data: state }),
     createOrder: order => rpc('store_order_create', { details: order }),
     orders: ({ status, query, page }) => rpc('store_order_list', { desired_status: status, search_text: query, page_number: page }),

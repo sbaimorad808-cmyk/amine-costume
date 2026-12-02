@@ -46,6 +46,11 @@ input[type=file]{background:#f7efe6}
 .admin-nav{display:flex;flex-wrap:wrap;gap:.5rem;margin:.6rem 0 1rem}
 .admin-nav [aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:white}
 .product-filters{margin:1rem 0}
+.analytics-totals>div{padding:1rem;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.analytics-totals dd{margin:0;font-size:1.8rem;font-weight:700}
+.analytics-breakdown{margin:0}
+.analytics-breakdown>div{display:flex;justify-content:space-between;gap:1rem;padding:.5rem 0;border-bottom:1px solid var(--line)}
+.analytics-breakdown dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
 .product-list,.photo-list{list-style:none;padding:0;margin:0}
 .product-list li{display:grid;grid-template-columns:55px 1fr auto;gap:.8rem;align-items:center;padding:.65rem 0;border-bottom:1px solid var(--line)}
 .product-list li:last-child{border:0}
