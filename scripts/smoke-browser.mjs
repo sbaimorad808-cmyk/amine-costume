@@ -66,6 +66,22 @@ try {
   await admin.locator('#login .primary').click();
   await admin.locator('#dashboard').waitFor();
   assert.equal(await admin.locator('#product-list li').count(),21);
+  const adminCategory = admin.locator('#product-category');
+  const adminProductSearch = admin.locator('#product-search');
+  assert.equal(await adminCategory.locator('option').count(),16);
+  await adminCategory.selectOption('shoes');
+  await adminProductSearch.fill('bordeaux');
+  assert.match(await admin.locator('#product-list').innerText(), /ما كاين حتى منتج مطابق/);
+  await adminProductSearch.fill('cuir');
+  const shoeRow = admin.locator('#product-list li');
+  assert.equal(await shoeRow.count(),1);
+  assert.match(await shoeRow.innerText(), /حذاء جلد/);
+  await shoeRow.getByRole('button',{name:'تعديل'}).click();
+  assert.equal(await admin.locator('#product-form [name=category]').inputValue(),'shoes');
+  await admin.locator('#close-editor').click();
+  await adminProductSearch.clear();
+  await adminCategory.selectOption('');
+  assert.equal(await admin.locator('#product-list li').count(),21);
   let releaseCatalog;
   const catalogGate = new Promise(resolve => { releaseCatalog = resolve; });
   await customer.route('**/api/catalog', async route => {

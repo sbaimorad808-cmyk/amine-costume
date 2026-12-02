@@ -45,7 +45,7 @@ input[type=file]{background:#f7efe6}
 .page-heading p,.muted{font-size:.92rem;color:var(--muted)}
 .admin-nav{display:flex;flex-wrap:wrap;gap:.5rem;margin:.6rem 0 1rem}
 .admin-nav [aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:white}
-.search-label{margin:1rem 0;max-width:360px}
+.product-filters{margin:1rem 0}
 .product-list,.photo-list{list-style:none;padding:0;margin:0}
 .product-list li{display:grid;grid-template-columns:55px 1fr auto;gap:.8rem;align-items:center;padding:.65rem 0;border-bottom:1px solid var(--line)}
 .product-list li:last-child{border:0}

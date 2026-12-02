@@ -16,7 +16,11 @@ const labels = {
 };
 const categoryNames = new Map(globalThis.amineCategories.map(([id, ar, fr]) => [id, ar + ' · ' + fr]));
 const categorySelect = formValue($('#product-form'), 'category');
-for (const [id, label] of categoryNames) categorySelect.add(new Option(label, id));
+const productCategory = $('#product-category');
+for (const [id, label] of categoryNames) {
+  categorySelect.add(new Option(label, id));
+  productCategory.add(new Option(label, id));
+}
 const errors = {
   invalid_login: 'الإيميل أو كلمة السر غلط.',
   invalid_code: 'الكود غلط، سالا الوقت ديالو، أو تستعمل من قبل. اطلب كود جديد إذا احتجتيه.',
@@ -219,22 +223,26 @@ document.querySelectorAll('[data-panel]').forEach(tab => tab.addEventListener('c
 }));
 
 function renderProducts() {
+  const category = productCategory.value;
   const query = $('#product-search').value.trim().toLowerCase();
   const list = $('#product-list');
   list.replaceChildren();
   const products = [...state.products].sort((a, b) => a.position - b.position);
   for (const product of products) {
-    if (!(product.name + ' ' + product.fr + ' ' + (categoryNames.get(product.category) ?? product.category)).toLowerCase().includes(query)) continue;
+    if (category && product.category !== category) continue;
+    const categoryName = categoryNames.get(product.category) ?? product.category;
+    if (!(product.name + ' ' + product.fr + ' ' + categoryName).toLowerCase().includes(query)) continue;
     const row = make('li');
     const info = make('div');
     info.append(make('strong', product.name), make('small',
-      (categoryNames.get(product.category) ?? product.category) + ' · ' + (product.published ? 'ظاهر' : 'مخفي') + ' · ' + product.position));
+      categoryName + ' · ' + (product.published ? 'ظاهر' : 'مخفي') + ' · ' + product.position));
     row.append(pic(product.image), info, button('تعديل', () => openEditor(product)));
     list.append(row);
   }
   if (!list.children.length) list.append(make('li', 'ما كاين حتى منتج مطابق.'));
 }
 $('#product-search').addEventListener('input', renderProducts);
+productCategory.addEventListener('change', renderProducts);
 $('#new-product').addEventListener('click', () => openEditor());
 function dropPreview(photo) {
   if (typeof photo !== 'string') URL.revokeObjectURL(photo.preview);

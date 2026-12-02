@@ -76,7 +76,10 @@
 
     <section id="products" class="panel" aria-labelledby="products-title">
       <div class="section-heading"><h2 id="products-title">المنتجات</h2><button id="new-product" type="button" class="primary">أضف منتج</button></div>
-      <label class="search-label">البحث فالمنتجات<input id="product-search" type="search" placeholder="الاسم أو الفئة"></label>
+      <div class="grid-two product-filters">
+        <label>التصنيف<select id="product-category"><option value="">جميع التصنيفات</option></select></label>
+        <label>البحث فالمنتجات<input id="product-search" type="search" placeholder="الاسم أو الفئة"></label>
+      </div>
       <ul id="product-list" class="product-list"></ul>
     </section>
     <section id="orders" class="panel" aria-labelledby="orders-title" hidden>
