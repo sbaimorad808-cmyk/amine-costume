@@ -77,6 +77,9 @@ body, [data-theme=dark] body {background:var(--paper);color:var(--ink)}
 .card .add-cart,.product-add-cart {width:100%;border:0;border-radius:3px;background:var(--accent);color:var(--on-accent);font-size:15px}
 .card .add-cart::before {content:'＋';margin-inline-end:6px}
 .product-page {padding-inline:0}.product-copy {padding:clamp(14px,3vw,46px);background:var(--surface);border-top:2px solid var(--accent)}
+.product-sizes{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem .8rem;margin:0}
+.product-sizes bdi{padding:.25rem .65rem;border:1px solid var(--rule);border-radius:4px}
+.product-sizes+.availability{margin-block-start:.6rem}
 .product-visual .photo {border-radius:2px}.product-contact {background:transparent;color:var(--ink);border:1px solid var(--rule);border-radius:3px;font-size:16px}.product-contact:hover{color:white}
 .cart-dialog {border-radius:6px;border-top:4px solid var(--accent);padding:clamp(16px,3vw,32px)}.cart-row img{border-radius:2px}.cart-head h2{font-size:32px}
 .store-footer {
