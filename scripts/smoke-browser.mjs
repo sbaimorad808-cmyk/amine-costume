@@ -1,0 +1,228 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { chromium } from 'playwright-core';
+import { readWebp } from '../server/webp.mjs';
+
+const directory = await mkdtemp(join(tmpdir(), 'amine-browser-'));
+const password = 'local-browser-test-only';
+const email = 'admin@example.test';
+const start = spawn(process.execPath, ['scripts/serve.mjs'], { env: { ...process.env,
+  PORT:'0', LOCAL_SECRET_DIR:directory, LOCAL_ADMIN_EMAIL:email, LOCAL_ADMIN_PASSWORD:password
+}, stdio:['ignore','pipe','inherit'] });
+let browser;
+try {
+  const origin = await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Preview did not start')), 7000);
+    let output = '';
+    start.stdout.on('data', chunk => {
+      output += chunk;
+      const match = output.match(/Store: (http:\/\/127\.0\.0\.1:\d+)/);
+      if (match) { clearTimeout(timeout); resolve(match[1]); }
+    });
+    start.once('error', error => { clearTimeout(timeout); reject(error); });
+    start.once('exit', code => { clearTimeout(timeout); reject(new Error('Preview exited: ' + code)); });
+  });
+  const chrome = process.env.CHROME_EXECUTABLE || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+  browser = await chromium.launch({ headless:true, executablePath:existsSync(chrome) ? chrome : undefined,
+    args:['--disable-gpu','--renderer-process-limit=1'] });
+  const admin = await browser.newPage({ reducedMotion:'reduce' });
+  admin.setDefaultTimeout(7500);
+  const customer = await browser.newPage({ viewport:{width:390,height:844}, reducedMotion:'reduce' });
+  customer.setDefaultTimeout(7500);
+  const errors = [];
+  for (const page of [admin,customer]) page.on('pageerror', error => errors.push(error.message));
+  await admin.goto(origin + '/admin');
+  await admin.locator('#login [name=email]').fill(email);
+  await admin.locator('#login [name=password]').fill(password);
+  await admin.locator('#login .primary').click();
+  await admin.locator('#dashboard').waitFor();
+  assert.equal(await admin.locator('#product-list li').count(),21);
+  await customer.goto(origin);
+  await customer.locator('.product-card').first().waitFor();
+  assert.equal(await customer.locator('.product-card').count(),21);
+  assert.equal(await customer.locator('.filters button').count(),16);
+  await customer.locator('[data-category=jackets]').click();
+  assert.equal(await customer.locator('.product-card').count(),4);
+  await customer.locator('[data-category=fragrance]').click();
+  await customer.locator('.empty').waitFor();
+  await customer.locator('.language-picker summary').click();
+  await customer.getByRole('button',{name:'Français'}).click();
+  assert.equal(await customer.locator('[data-category=fragrance]').textContent(),'Parfums');
+  await customer.locator('.language-picker summary').click();
+  await customer.locator('.language-options [data-lang=ar]').click();
+  await customer.locator('[data-category=all]').click();
+  assert.equal(await customer.locator('.campaign-portrait img').getAttribute('src'),
+    'assets/images/catalog/suits/navy-jacket.jpg');
+
+  if (process.env.AMINE_HEIC_FIXTURE) {
+    const heic = await import('node:fs/promises').then(fs=>fs.readFile(process.env.AMINE_HEIC_FIXTURE));
+    const decoded = await admin.evaluate(async bytes => {
+      const {compressImage} = await import('/assets/app/image-compressor.js');
+      const file = new File([Uint8Array.from(bytes)], 'camera.heic', {type:'image/heic'});
+      return [...new Uint8Array(await (await compressImage(file)).arrayBuffer())];
+    }, [...heic]);
+    assert.ok(readWebp(Uint8Array.from(decoded).buffer));
+  }
+
+  const fallback = await admin.evaluate(async () => {
+    const {compressImage} = await import('/assets/app/image-compressor.js');
+    const canvas = document.createElement('canvas');
+    canvas.width = 80; canvas.height = 60;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#702538'; ctx.fillRect(0,0,80,60);
+    const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    const native = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (callback) { native.call(this,callback,'image/png'); };
+    try {
+      const image = await compressImage(new File([png],'fallback.png',{type:'image/png'}));
+      return [...new Uint8Array(await image.arrayBuffer())];
+    } finally { HTMLCanvasElement.prototype.toBlob = native; }
+  });
+  assert.deepEqual(readWebp(Uint8Array.from(fallback).buffer),[80,60]);
+
+  const picture = Buffer.from(await admin.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1800; canvas.height = 1400;
+    const ctx = canvas.getContext('2d');
+    const data = ctx.createImageData(canvas.width, canvas.height);
+    let value = 1;
+    for (let index=0; index<data.data.length; index+=4) {
+      value = Math.imul(1664525,value)+1013904223;
+      data.data[index] = value >>> 16;
+      data.data[index+1] = value >>> 8;
+      data.data[index+2] = value;
+      data.data[index+3] = 255;
+    }
+    ctx.putImageData(data,0,0);
+    return canvas.toDataURL('image/png').split(',')[1];
+  }), 'base64');
+  assert.ok(picture.length > 350_000);
+  await admin.evaluate(() => {
+    window.testUploads = [];
+    const send = window.fetch.bind(window);
+    window.fetch = async (url, options) => {
+      if (url === '/api/admin/media') window.testUploads.push(Array.from(new Uint8Array(await options.body.arrayBuffer())));
+      return send(url, options);
+    };
+  });
+  await admin.locator('#new-product').click();
+  assert.equal(await admin.locator('#product-form [name=category] option').count(),15);
+  await admin.locator('#product-form [name=category]').selectOption('shirts');
+  await admin.locator('#product-form [name=name]').fill('سترة تجريبية');
+  await admin.locator('#product-form [name=fr]').fill('Veste de test');
+  await admin.locator('#pick-photos').setInputFiles([
+    { name:'camera-photo.png',mimeType:'image/png',buffer:picture },
+    { name:'navy-jacket.jpg',mimeType:'image/jpeg',buffer:await import('node:fs/promises').then(fs =>
+      fs.readFile('assets/images/catalog/suits/navy-jacket.jpg')) }
+  ]);
+  await admin.locator('#photo-list li').nth(1).waitFor();
+  await admin.locator('#photo-list li').nth(1).getByRole('button',{name:'غلاف',exact:true}).click();
+  await admin.locator('#product-form button[type=submit]').click();
+  await admin.locator('#product-list').getByText('سترة تجريبية').waitFor().catch(async error => {
+    console.error('Product save:', await admin.locator('#editor-status').textContent(), errors);
+    throw error;
+  });
+  const uploads = await admin.evaluate(() => window.testUploads);
+  assert.equal(uploads.length,2);
+  for (const data of uploads) {
+    assert.ok(data && data.length <= 350_000);
+    assert.ok(readWebp(Uint8Array.from(data).buffer));
+  }
+  const { products } = await (await customer.request.get(origin + '/api/catalog')).json();
+  const item = products.find(product => product.name === 'سترة تجريبية');
+  assert.equal(item.images.length,2);
+  assert.equal(item.category,'shirts');
+  await customer.goto(origin + '/product.html?id=' + item.photo);
+  await customer.locator('.product-gallery button').nth(1).click();
+  assert.equal(await customer.locator('.product-main-image').getAttribute('src'),item.images[1]);
+  await customer.locator('.product-add-cart').click();
+  await customer.locator('.order-form [name=name]').fill('Test Customer');
+  await customer.locator('.order-form [name=phone]').fill('0612345678');
+  await customer.locator('.order-form button').click();
+  await customer.locator('.order-receipt').waitFor();
+  const link = new URL(await customer.locator('.order-receipt a').getAttribute('href'));
+  assert.equal(link.pathname,'/212614102807');
+  const reference = link.searchParams.get('text').match(/AC-[\dA-F]{8}/)[0];
+  const orderText = await customer.locator('.order-receipt').innerText();
+  assert.match(orderText,/غادي نتواصلو/);
+  await admin.locator('[data-panel=orders]').click();
+  const order = admin.locator('.order-card').filter({hasText:reference});
+  await order.waitFor();
+  await order.locator('select').selectOption('confirmed');
+  await admin.locator('#flash').getByText('تحفظات حالة الطلب.').waitFor();
+
+  await customer.locator('.cart-close').click();
+  await customer.locator('.language-picker summary').click();
+  await customer.getByRole('button',{name:'Français'}).click();
+  assert.equal(await customer.locator('#product-name').textContent(),'Veste de test');
+  assert.equal(await customer.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+
+  await admin.locator('[data-panel=products]').click();
+  const productRow = admin.locator('#product-list li').filter({hasText:'سترة تجريبية'});
+  await productRow.getByRole('button',{name:'تعديل'}).click();
+  await admin.locator('#photo-list li').first().getByRole('button',{name:'حذف'}).click();
+  await admin.locator('#pick-photos').setInputFiles({ name:'new-photo.png',mimeType:'image/png',buffer:picture });
+  await admin.locator('#photo-list li').nth(1).waitFor();
+  const failUpload = route => route.fulfill({status:503,json:{error:'upload_failed'}});
+  await admin.route('**/api/admin/media', failUpload);
+  await admin.locator('#product-form button[type=submit]').click();
+  await admin.locator('#editor-status').getByText('تعذّر رفع الصورة. عاود المحاولة.').waitFor();
+  const unchanged = await (await customer.request.get(origin + '/api/catalog')).json();
+  assert.deepEqual(unchanged.products.find(candidate=>candidate.photo===item.photo).images,item.images);
+  await admin.unroute('**/api/admin/media', failUpload);
+  await admin.locator('#product-form [name=published]').uncheck();
+  await admin.locator('#product-form button[type=submit]').click();
+  await productRow.getByText(/مخفي/).waitFor();
+  await customer.reload();
+  await customer.locator('#not-found').waitFor();
+
+  await productRow.getByRole('button',{name:'تعديل'}).click();
+  admin.once('dialog', dialog => dialog.accept());
+  await admin.locator('#delete-product').click();
+  await productRow.waitFor({state:'detached'});
+
+  await admin.locator('[data-panel=settings]').click();
+  await admin.locator('#store-settings [name=hero]').setInputFiles('assets/images/catalog/suits/navy-jacket.jpg');
+  await admin.locator('#hero-preview img[src^="blob:"]').waitFor();
+  await admin.locator('#store-settings [name=phone]').fill('+212 611 223 344');
+  await admin.locator('#store-settings button[type=submit]').click();
+  await admin.locator('#settings-status').getByText('تحفظات الإعدادات.').waitFor();
+  await customer.goto(origin);
+  await customer.locator('.product-card').first().waitFor();
+  assert.equal(await customer.locator('.floating-whatsapp').getAttribute('href'),'https://wa.me/212611223344');
+  assert.equal(await customer.locator('a[href^="tel:"]').getAttribute('href'),'tel:+212611223344');
+  assert.match(await customer.locator('.campaign-portrait img').getAttribute('src'),/^\/media\//);
+
+  await admin.locator('[data-panel=security]').click();
+  await admin.locator('#start-password-change').click();
+  await admin.locator('#send-code .primary').click();
+  await admin.locator('#verify-code').waitFor();
+  const mailUrl = process.env.LOCAL_MAILPIT_URL;
+  const inbox = await (await admin.request.get(mailUrl ? new URL('/view/latest.txt',mailUrl).href : origin + '/_local/mail')).text();
+  const code = inbox.match(/Recovery code: (\d{6})/)?.[1];
+  assert.ok(code);
+  await admin.locator('#verify-code [name=code]').fill(code);
+  await admin.locator('#verify-code .primary').click();
+  const next = 'local-browser-changed';
+  await admin.locator('#change-password [name=password]').fill(next);
+  await admin.locator('#change-password [name=confirm]').fill(next);
+  await admin.locator('#change-password .primary').click();
+  await admin.locator('#login [name=password]').fill(next);
+  await admin.locator('#login .primary').click();
+  await admin.locator('#dashboard').waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('Browser checks passed: admin, large photo compression, gallery, failed replacement, order receipt, statuses, contact settings, Arabic/French, email code.');
+} finally {
+  await browser?.close();
+  if (start.exitCode === null) {
+    const closed = once(start,'exit');
+    start.kill();
+    await closed;
+  }
+  await rm(directory,{recursive:true,force:true});
+}

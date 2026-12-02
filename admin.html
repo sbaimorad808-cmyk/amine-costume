@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>لوحة الإدارة | AMINE COSTUME</title>
+  <link rel="stylesheet" href="/assets/css/admin.css">
+  <script type="module" src="/assets/app/admin.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/" dir="ltr">AMINE <em>Costume</em></a>
+  <div class="top-actions"><a href="/">عرض المتجر</a><button id="logout" type="button" hidden>خروج</button></div>
+</header>
+<main class="layout">
+  <section id="auth" class="auth panel" aria-labelledby="auth-title">
+    <h1 id="auth-title">لوحة الإدارة</h1>
+    <p id="auth-status" class="status" role="status">جارٍ التحقق من تسجيل الدخول…</p>
+    <form id="login" hidden>
+      <label>البريد الإلكتروني<input name="email" type="email" dir="ltr" autocomplete="username" maxlength="254" required></label>
+      <label>كلمة السر<input name="password" type="password" dir="ltr" autocomplete="current-password" maxlength="128" required></label>
+      <button class="primary" type="submit">دخول</button>
+      <button id="forgot" type="button" class="link">نسيت كلمة السر؟</button>
+    </form>
+    <form id="send-code" hidden>
+      <label>بريد حساب الإدارة<input name="email" type="email" dir="ltr" autocomplete="username" maxlength="254" required></label>
+      <button class="primary">صيفط الكود</button><button type="button" class="link return-login">رجوع للدخول</button>
+    </form>
+    <form id="verify-code" hidden>
+      <label>الكود من الإيميل<input name="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <button class="primary">تحقق من الكود</button><button id="resend" type="button" class="link">اطلب كود جديد</button>
+      <button type="button" class="link return-login">رجوع للدخول</button>
+    </form>
+    <form id="change-password" hidden>
+      <label>كلمة السر الجديدة<input name="password" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+      <label>تأكيد كلمة السر<input name="confirm" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+      <button class="primary">حفظ كلمة السر</button><button type="button" class="link return-login">رجوع للدخول</button>
+    </form>
+  </section>
+  <section id="dashboard" hidden>
+    <div class="page-heading"><h1>لوحة الإدارة</h1><p id="account" dir="ltr"></p></div>
+    <nav class="admin-nav" aria-label="أقسام لوحة الإدارة">
+      <button type="button" data-panel="products" aria-pressed="true">المنتجات</button>
+      <button type="button" data-panel="orders" aria-pressed="false">الطلبات</button>
+      <button type="button" data-panel="settings" aria-pressed="false">إعدادات المتجر</button>
+      <button type="button" data-panel="security" aria-pressed="false">كلمة السر</button>
+    </nav>
+    <p id="flash" class="status" role="status"></p>
+
+    <section id="products" class="panel" aria-labelledby="products-title">
+      <div class="section-heading"><h2 id="products-title">المنتجات</h2><button id="new-product" type="button" class="primary">أضف منتج</button></div>
+      <label class="search-label">البحث فالمنتجات<input id="product-search" type="search" placeholder="الاسم أو الفئة"></label>
+      <ul id="product-list" class="product-list"></ul>
+    </section>
+    <section id="orders" class="panel" aria-labelledby="orders-title" hidden>
+      <div class="section-heading"><h2 id="orders-title">الطلبات</h2><button id="refresh-orders" type="button">تحديث</button></div>
+      <form id="order-filters" class="grid-two">
+        <label>بحث بالاسم، الهاتف أو المرجع<input name="q" type="search" maxlength="100"></label>
+        <label>الحالة<select name="status"><option value="">كل الحالات</option></select></label>
+        <button type="submit">بحث</button>
+      </form>
+      <div id="order-list"></div>
+      <div class="pagination"><button id="previous-orders" type="button" disabled>السابق</button><button id="next-orders" type="button" disabled>التالي</button></div>
+    </section>
+    <section id="settings" class="panel" aria-labelledby="settings-title" hidden>
+      <h2 id="settings-title">إعدادات المتجر</h2>
+      <form id="store-settings">
+        <label>رقم الهاتف وواتساب<input name="phone" type="tel" dir="ltr" maxlength="40" required></label>
+        <label>المنتج المرتبط بصورة الواجهة<select name="heroProduct"></select></label>
+        <div id="hero-preview" class="hero-preview"></div>
+        <label>بدّل صورة الواجهة<input name="hero" type="file" accept="image/jpeg,image/png,image/webp,.heic,.heif"></label>
+        <button id="clear-hero" type="button" class="link">استعمل صورة غلاف المنتج</button>
+        <button class="primary" type="submit">حفظ الإعدادات</button>
+        <p id="settings-status" class="status" role="status"></p>
+      </form>
+    </section>
+    <section id="security" class="panel" aria-labelledby="security-title" hidden>
+      <h2 id="security-title">كلمة السر</h2>
+      <p>باش تبدّل كلمة السر، غادي يوصلك كود فالإيميل ديال الحساب.</p>
+      <button id="start-password-change" type="button" class="primary">بدّل كلمة السر</button>
+    </section>
+  </section>
+</main>
+<dialog id="editor" aria-labelledby="editor-title">
+  <form id="product-form">
+    <div class="section-heading"><h2 id="editor-title">أضف منتج</h2><button type="button" id="close-editor" aria-label="سدّ">×</button></div>
+    <div class="grid-two">
+      <label>الاسم بالعربية<input name="name" maxlength="120" required></label>
+      <label>الاسم بالفرنسية<input name="fr" maxlength="120" dir="ltr" required></label>
+      <label>الفئة<select name="category"></select></label>
+      <label>الترتيب<input name="position" type="number" min="0" max="9999" required></label>
+    </div>
+    <label class="check"><input name="published" type="checkbox"> ظاهر فالمتجر</label>
+    <fieldset>
+      <legend>صور المنتج</legend>
+      <p class="muted">تقدر تضيف حتى 5 صور. الصورة الأولى هي الغلاف.</p>
+      <ol id="photo-list" class="photo-list"></ol>
+      <label>أضف صور<input id="pick-photos" type="file" multiple accept="image/jpeg,image/png,image/webp,.heic,.heif"></label>
+    </fieldset>
+    <div class="section-heading"><button type="submit" class="primary">حفظ المنتج</button><button type="button" id="delete-product" class="danger" hidden>حذف المنتج</button></div>
+    <p id="editor-status" class="status" role="status"></p>
+  </form>
+</dialog>
+<noscript>خاص JavaScript باش تخدم لوحة الإدارة.</noscript>
+</body>
+</html>

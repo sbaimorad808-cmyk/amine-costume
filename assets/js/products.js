@@ -1,0 +1,23 @@
+const catalog=[
+ ['plum','بدلة عنابية','Costume bordeaux','suits','assets/images/catalog/suits/burgundy-suit.jpg'],
+ ['green','لباس مغربي أخضر','Tenue marocaine verte','traditional','assets/images/catalog/traditional/green-moroccan-outfit.jpg'],
+ ['blue','بدلة زرقاء','Costume bleu','suits','assets/images/catalog/suits/blue-suit.jpg'],
+ ['shoes','حذاء جلد','Chaussures en cuir','shoes','assets/images/catalog/shoes/leather-shoes.jpg'],
+ ['grey-suit','بدلة رمادية','Costume gris','suits','assets/images/catalog/suits/grey-suit.jpg'],
+ ['beige-suit','بدلة بيج','Costume beige','suits','assets/images/catalog/suits/beige-suit.jpg'],
+ ['light-suit','بدلة رمادية فاتحة','Costume gris clair','suits','assets/images/catalog/suits/light-suit.jpg'],
+ ['camel-jacket','سترة بلون جملي','Veste couleur camel','jackets','assets/images/catalog/suits/camel-jacket.jpg'],
+ ['navy-jacket','سترة كحلية','Veste bleu marine','jackets','assets/images/catalog/suits/navy-jacket.jpg'],
+ ['blue-jacket','سترة زرقاء','Veste bleue','jackets','assets/images/catalog/suits/blue-jacket.jpg'],
+ ['brown-jacket','سترة بنية','Veste marron','jackets','assets/images/catalog/suits/brown-jacket.jpg'],
+ ['black-traditional','لباس مغربي أسود','Tenue marocaine noire','traditional','assets/images/catalog/traditional/black-traditional.jpg'],
+ ['navy-suit','بدلة كحلية','Costume bleu marine','suits','assets/images/catalog/suits/navy-suit.jpg'],
+ ['light-traditional','لباس مغربي فاتح','Tenue marocaine claire','traditional','assets/images/catalog/traditional/light-traditional.jpg'],
+ ['cream-traditional','لباس مغربي كريمي','Tenue marocaine écrue','traditional','assets/images/catalog/traditional/cream-traditional.jpg'],
+ ['white-traditional','لباس مغربي أبيض','Tenue marocaine blanche','traditional','assets/images/catalog/traditional/white-traditional.jpg'],
+ ['dark-suit','بدلة داكنة','Costume foncé','suits','assets/images/catalog/suits/dark-suit.jpg'],
+ ['blue-grey-suit','بدلة رمادية مزرقة','Costume gris bleuté','suits','assets/images/catalog/suits/blue-grey-suit.jpg'],
+ ['charcoal-suit','بدلة رمادية داكنة','Costume gris anthracite','suits','assets/images/catalog/suits/charcoal-suit.jpg'],
+ ['tan-suit','بدلة بنية','Costume marron','suits','assets/images/catalog/suits/tan-suit.jpg'],
+ ['navy-formal','بدلة رسمية كحلية','Costume habillé bleu marine','suits','assets/images/catalog/suits/navy-formal.jpg']
+].map(([photo,name,fr,category,image])=>({photo,name,fr,category,image}));

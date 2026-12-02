@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+import { createApi } from '../server/api.mjs';
+import { localServices } from '../server/local.mjs';
+import { readWebp } from '../server/webp.mjs';
+
+const admin = 'admin@example.test';
+const originalPassword = 'sample-local-password';
+const image = 'assets/images/catalog/suits/navy-jacket.jpg';
+const product = { photo:'navy-jacket', name:'سترة كحلية', fr:'Veste bleu marine', category:'suits',
+  position:1, published:true, images:[image], image };
+const origin = 'http://127.0.0.1:4180';
+const webp = Uint8Array.from(Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA','base64')).buffer;
+const requestId = () => crypto.randomUUID();
+function cookies(response, name) {
+  return response.headers.getSetCookie().find(value => value.startsWith(name + '='))?.split(';')[0] ?? '';
+}
+
+test('local server contract: admin, media, catalog, checkout, and recovery', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'amine-tests-'));
+  const { auth, repo, verifyOrder, close } = localServices({
+    directory, products:[product], email:admin, password:originalPassword
+  });
+  const api = createApi(repo, auth, verifyOrder);
+  function send(path, { method = 'GET', data, session = '', input = origin, binary } = {}) {
+    const headers = { Cookie: session, Origin: input };
+    if (data !== undefined) headers['Content-Type'] = 'application/json';
+    if (binary) headers['Content-Type'] = 'image/webp';
+    return api(new Request(origin + '/api' + path, { method, headers,
+      body: binary ?? (data === undefined ? undefined : JSON.stringify(data)) }));
+  }
+  const db = new DatabaseSync(join(directory, 'store.sqlite'));
+  try {
+    assert.equal((await send('/admin/state')).status, 401);
+    assert.equal((await send('/admin/orders')).status, 401);
+    assert.equal((await send('/auth/login', { method:'POST', input:'https://unrelated.test',
+      data:{ email:admin, password:originalPassword } })).status, 403);
+    const signIn = await send('/auth/login', { method:'POST', data:{ email:admin, password:originalPassword } });
+    assert.equal(signIn.status, 200);
+    assert.match(signIn.headers.get('Set-Cookie'), /HttpOnly.*SameSite=Strict/);
+    const session = cookies(signIn, 'amine_session');
+    const options = { session };
+    const catalog = await (await send('/catalog')).json();
+    assert.equal(catalog.products[0].image, image);
+    assert.equal(catalog.settings.phone, '+212614102807');
+
+    const order = { name:'فاطمة', phone:'06 12 34 56 78', requestId:requestId(), items:[{id:product.photo, quantity:2}] };
+    const firstOrder = await send('/orders', { method:'POST', data:order });
+    assert.equal(firstOrder.status, 201);
+    const { reference } = await firstOrder.json();
+    assert.match(reference, /^AC-[A-F0-9]{8}$/);
+    const retry = await send('/orders', { method:'POST', data:order });
+    assert.deepEqual(await retry.json(), { reference });
+    const conflict = await send('/orders', { method:'POST', data:{ ...order, name:'اسم مختلف' } });
+    assert.equal(conflict.status, 409);
+
+    assert.deepEqual(readWebp(webp), [1,1]);
+    assert.equal((await send('/admin/media', {...options, method:'POST', binary: new ArrayBuffer(350_001) })).status, 413);
+    assert.equal((await send('/admin/media', {...options, method:'POST', binary: new ArrayBuffer(40) })).status, 400);
+    const file = await send('/admin/media', { ...options, method:'POST', binary:webp });
+    assert.equal(file.status, 201);
+    const { path } = await file.json();
+    assert.equal(repo.media(path).byteLength, webp.byteLength);
+    const newcomer = await send('/admin/products', { ...options, method:'POST',
+      data:{ ...product, name:'منتج إضافي', category:'shirts', images:[path,image] } });
+    assert.equal(newcomer.status, 201);
+    const record = await newcomer.json();
+    assert.equal(record.image, path);
+    assert.equal(record.category, 'shirts');
+    const old = await send('/admin/products/' + product.photo, {...options, method:'PUT',
+      data:{ ...product, name:'اسم جديد', published:false } });
+    assert.equal(old.status, 200);
+    const unavailable = await send('/orders', { method:'POST', data:{ ...order, requestId:requestId() } });
+    assert.equal(unavailable.status, 409);
+
+    const settings = await send('/admin/settings', { ...options, method:'PUT',
+      data:{ phone:'+212 614-102807', heroProduct:record.photo, heroImage:path } });
+    assert.equal(settings.status, 200);
+    assert.equal((await send('/admin/products/' + record.photo, {...options, method:'DELETE'})).status, 200);
+    const result = await (await send('/admin/orders?q=' + reference, options)).json();
+    assert.equal(result.orders[0].items[0].name, product.name);
+    assert.equal(result.orders[0].phone, '+212612345678');
+    assert.equal((await (await send('/admin/orders?status=&q=0612345678', options)).json()).orders.length, 1);
+    const patch = await send('/admin/orders/' + result.orders[0].id, { ...options, method:'PATCH',
+      data:{ status:'confirmed' } });
+    assert.equal((await patch.json()).status,'confirmed');
+    assert.equal((await (await send('/admin/orders?status=new', options)).json()).orders.length, 0);
+
+    function recover() { return send('/auth/recovery', { method:'POST', data:{ email:admin } }); }
+    function verify(code) { return send('/auth/verify', { method:'POST', data:{ email:admin, code } }); }
+    assert.equal((await recover()).status, 200);
+    let { code } = auth.inbox();
+    assert.match(code, /^\d{6}$/);
+    assert.equal((await verify(code === '123456' ? '234567' : '123456')).status, 400);
+    db.exec('UPDATE recovery SET expires=0, sent=0');
+    assert.equal((await verify(code)).status, 400);
+    assert.equal((await recover()).status, 200);
+    ({ code } = auth.inbox());
+    const verified = await verify(code);
+    assert.equal(verified.status, 200);
+    assert.equal((await verify(code)).status, 400);
+    const recovery = cookies(verified, 'amine_recovery');
+    assert.equal((await send('/admin/state', { session:recovery })).status, 401);
+    assert.equal((await send('/auth/password', { method:'PUT', session,
+      data:{ password:'new-password-local-fixture' } })).status, 401);
+    assert.equal((await send('/auth/password', { method:'PUT', session:recovery,
+      data:{ password:'new-password-local-fixture' } })).status, 200);
+    assert.equal((await send('/admin/state', { session })).status, 401);
+    assert.equal((await send('/auth/login', { method:'POST', data:{ email:admin, password:originalPassword } })).status, 401);
+    assert.equal((await send('/auth/login', { method:'POST', data:{ email:admin, password:'new-password-local-fixture' } })).status, 200);
+  } finally { db.close(); close(); await rm(directory, { recursive:true, force:true }); }
+});
+
+test('hosted SQL migration, private roles, atomic order snapshots and one-time grants', async () => {
+  const db = await PGlite.create();
+  try {
+    await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+      CREATE SCHEMA storage; CREATE TABLE storage.buckets (id text primary key, name text, public bool,
+        file_size_limit integer, allowed_mime_types text[]);`);
+    for (const file of ['202612010001_store.sql','202612010002_seed.sql','202612010003_categories.sql']) {
+      await db.exec(await readFile('supabase/migrations/' + file, 'utf8'));
+    }
+    await db.exec('SET ROLE anon');
+    await assert.rejects(db.query('SELECT public.store_read()'), /permission denied/);
+    await assert.rejects(db.query('SELECT * FROM private.store_orders'), /permission denied/);
+    await db.exec('SET ROLE authenticated');
+    await assert.rejects(db.query('SELECT public.store_order_list(null,\'\',0)'), /permission denied/);
+    await db.exec('SET ROLE service_role');
+    const { rows:[{ value }] } = await db.query('SELECT public.store_read() AS value');
+    assert.equal(value.state.products.length, 21);
+    assert.equal(value.state.products.filter(item => item.category === 'jackets').length, 4);
+    const details = { name:'Test', phone:'+212612345678', requestId:requestId(), items:[{id:product.photo, quantity:1}] };
+    const create = async () => (await db.query('SELECT public.store_order_create($1) AS value', [details])).rows[0].value;
+    const saved = await create();
+    assert.deepEqual(await create(),saved);
+    value.state.products.find(item => item.photo === product.photo).published = false;
+    const update = async () => (await db.query('SELECT public.store_write($1,$2) AS value', [value.version,value.state])).rows[0].value;
+    assert.equal(await update(), true);
+    assert.equal(await update(), false);
+    const other = { ...details, requestId:requestId() };
+    await assert.rejects(db.query('SELECT public.store_order_create($1)', [other]), { code:'AC001' });
+    const getOrders = async (page = 0) => (await db.query("SELECT public.store_order_list(null,'', $1) AS value", [page])).rows[0].value;
+    const list = await getOrders();
+    assert.equal(list.orders[0].items[0].name,product.name);
+    assert.equal((await getOrders(1)).orders.length,0);
+    const updated = await db.query("SELECT public.store_order_status($1,'contacted') AS value",[list.orders[0].id]);
+    assert.equal(updated.rows[0].value.status,'contacted');
+    const grant = requestId();
+    await db.query("SELECT public.store_recovery_issue($1,'temporary-token')", [grant]);
+    const consume = async () => (await db.query('SELECT public.store_recovery_consume($1) AS value', [grant])).rows[0].value;
+    assert.equal(await consume(),'temporary-token');
+    assert.equal(await consume(),null);
+  } finally { await db.close(); }
+});
